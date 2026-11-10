@@ -1,5 +1,6 @@
 const bcrypt = require('bcryptjs');
 const { User, Emergency, LostPersonCase, Zone } = require('../models');
+const { ACTIVE_CASE_STATUSES } = require('../constants/lostPersonConstants');
 const logger = require('../config/logger');
 
 const SALT_ROUNDS = 10;
@@ -70,7 +71,7 @@ async function getTasks(req, res, next) {
     // 2. Lost Person Cases that were matched to the volunteer's assigned zone
     const lostPersonCases = await LostPersonCase.find({
       matchedZone: zoneId,
-      status: 'open'
+      status: { $in: ['open', ...ACTIVE_CASE_STATUSES] }
     }).populate('familyMemberId', 'name age gender')
       .sort({ matchedAt: -1 });
 

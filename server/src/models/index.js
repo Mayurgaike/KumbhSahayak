@@ -7,6 +7,14 @@ const CameraSource = require('./CameraSource');
 const LostPersonCase = require('./LostPersonCase');
 const Emergency = require('./Emergency');
 const VolunteerReport = require('./VolunteerReport');
+const SystemConfig = require('./SystemConfig');
+const FoundPerson = require('./FoundPerson');
+const MatchCandidate = require('./MatchCandidate');
+const CustodyLog = require('./CustodyLog');
+const AuditLog = require('./AuditLog');
+const MatchingJob = require('./MatchingJob');
+const NotificationOutbox = require('./NotificationOutbox');
+const Photo = require('./Photo');
 
 module.exports = {
   User,
@@ -18,4 +26,12 @@ module.exports = {
   LostPersonCase,
   Emergency,
   VolunteerReport,
+  SystemConfig,
+  FoundPerson,
+  MatchCandidate,
+  CustodyLog,
+  AuditLog,
+  MatchingJob,
+  NotificationOutbox,
+  Photo,
 };

@@ -72,7 +72,24 @@ function errorHandler(err, req, res, _next) {
     });
   }
 
-  // Errors with explicit status codes (thrown by controllers)
+  // Zod validation error
+  if (err.name === 'ZodError' && err.issues) {
+    const details = err.issues.map((i) => ({
+      field: i.path.join('.'),
+      message: i.message,
+    }));
+
+    return res.status(400).json({
+      success: false,
+      error: {
+        code: 'VALIDATION_ERROR',
+        message: 'Request validation failed',
+        details,
+      },
+    });
+  }
+
+  // Errors with explicit status codes (thrown by controllers / AppError)
   const statusCode = err.statusCode || 500;
   const code = err.code || 'INTERNAL_ERROR';
   const message =
@@ -81,7 +98,12 @@ function errorHandler(err, req, res, _next) {
       : err.message || 'An unexpected error occurred';
 
   return res.status(statusCode).json({
-    error: { code, message },
+    success: false,
+    error: {
+      code,
+      message,
+      ...(err.details ? { details: err.details } : {}),
+    },
   });
 }
 

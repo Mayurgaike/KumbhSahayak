@@ -15,19 +15,9 @@ router.use(authenticate);
 router.get('/', familyController.getFamilyMembers);
 
 // POST /api/family-members -> Register a new family member (handles optional photo)
-// We use upload.single('photo') first, then validate the parsed body, then hit the controller.
 router.post(
   '/',
-  (req, res, next) => {
-    upload.single('photo')(req, res, (err) => {
-      if (err) {
-        return res.status(400).json({
-          error: { code: 'UPLOAD_ERROR', message: err.message },
-        });
-      }
-      next();
-    });
-  },
+  upload.single('photo'),
   validate(addFamilyMemberSchema),
   familyController.addFamilyMember
 );

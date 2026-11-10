@@ -5,14 +5,15 @@ const authorize = require('../middleware/authorize');
 const { verifyScanSchema } = require('../validators/scan.validators');
 const scanController = require('../controllers/scan.controller');
 
+const { qrScanLimiter } = require('../common/middleware/rateLimiter');
 const router = Router();
 
 // All routes require authentication
 router.use(authenticate);
 router.use(authorize('volunteer', 'admin', 'superadmin'));
 
-// GET /api/scan/:qrCode -> Get passphrase (authenticator UI)
-router.get('/:qrCode', scanController.getScanDetails);
+// GET /api/scan/:qrCode -> Get passphrase (authenticator UI, rate-limited)
+router.get('/:qrCode', qrScanLimiter, scanController.getScanDetails);
 
 const rateLimit = require('express-rate-limit');
 

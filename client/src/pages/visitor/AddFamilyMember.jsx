@@ -12,7 +12,8 @@ export default function AddFamilyMember() {
     age: '',
     guardianContact: '',
     address: '',
-    passphrase: ''
+    passphrase: '',
+    consentGiven: true
   });
   const [photo, setPhoto] = useState(null);
   const [loading, setLoading] = useState(false);
@@ -113,6 +114,20 @@ export default function AddFamilyMember() {
                   onChange={(e) => setPhoto(e.target.files[0])}
                 />
               </div>
+            </div>
+
+            <div className="flex items-start gap-2 pt-1 bg-white/60 p-3 rounded border border-border-color">
+              <input
+                type="checkbox"
+                id="consentGiven"
+                name="consentGiven"
+                checked={formData.consentGiven !== false}
+                onChange={(e) => setFormData(prev => ({ ...prev, consentGiven: e.target.checked }))}
+                className="mt-0.5 h-4 w-4 rounded border-border-color text-brand-maroon focus:ring-brand-maroon"
+              />
+              <label htmlFor="consentGiven" className="text-xs text-text-muted leading-relaxed cursor-pointer select-none">
+                I hereby grant consent to securely store this member's details and photo for Kumbh Mela crowd safety, identification, and emergency lost-and-found matching.
+              </label>
             </div>
 
             <Button type="submit" className="w-full mt-4" disabled={loading}>

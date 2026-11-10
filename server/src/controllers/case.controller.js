@@ -1,5 +1,7 @@
 const { LostPersonCase, FamilyMember } = require('../models');
 const { getIO } = require('../sockets');
+const { createPhotoRecord } = require('../services/photo.service');
+const { ROLES } = require('../constants/lostPersonConstants');
 const logger = require('../config/logger');
 
 // Store active timers in memory so we can clear them if confirmed manually
@@ -24,9 +26,25 @@ async function raiseCase(req, res, next) {
       return res.status(404).json({ error: { code: 'NOT_FOUND', message: 'Family member not found' } });
     }
 
-    // 2. Determine reference image
+    // 2. Determine reference image & photo record
+    let photoId = null;
     if (req.file) {
-      referenceImage = `/uploads/${req.file.filename}`;
+      const photoDoc = await createPhotoRecord({
+        filename: req.file.filename,
+        originalName: req.file.originalname,
+        mimeType: req.file.mimetype,
+        sizeBytes: req.file.size,
+        storagePath: req.file.path,
+        ownerId: req.user.id,
+        entityType: 'lost_case',
+        accessRoles: [ROLES.VOLUNTEER, ROLES.ADMIN, ROLES.SUPERADMIN],
+        isPublic: false,
+      });
+      photoId = photoDoc._id;
+      referenceImage = `/api/photos/${photoDoc._id}`;
+    } else if (familyMember.photoId) {
+      photoId = familyMember.photoId;
+      referenceImage = `/api/photos/${photoId}`;
     } else if (familyMember.photoUrl) {
       referenceImage = familyMember.photoUrl;
     } else {
@@ -38,6 +56,7 @@ async function raiseCase(req, res, next) {
       familyMemberId,
       raisedBy,
       referenceImage,
+      photoId,
     });
 
     // 4. Emit to AI Service

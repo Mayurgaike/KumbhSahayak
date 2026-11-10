@@ -1,6 +1,9 @@
+const bcrypt = require('bcryptjs');
 const mongoose = require('mongoose');
 const { FamilyMember } = require('../models');
-const { generateDigitalQR } = require('../services/qr.service');
+const { generateDigitalQR, generateOpaqueQRToken } = require('../services/qr.service');
+const { createPhotoRecord, generateSignedPhotoUrl } = require('../services/photo.service');
+const { CONSENT_STATUS, GENDER, ROLES } = require('../constants/lostPersonConstants');
 const logger = require('../config/logger');
 
 /**
@@ -25,28 +28,71 @@ async function getFamilyMembers(req, res, next) {
  */
 async function addFamilyMember(req, res, next) {
   try {
-    const { name, age, guardianContact, address, passphrase } = req.body;
+    const {
+      name,
+      age,
+      gender,
+      guardianName,
+      guardianContact,
+      address,
+      medicalNotes,
+      passphrase,
+      consentGiven
+    } = req.body;
     let photoUrl = null;
+    let photoId = null;
+
+    const familyMemberId = new mongoose.Types.ObjectId();
 
     if (req.file) {
-      // Create a URL path relative to the server origin (or proxy)
-      photoUrl = `/uploads/${req.file.filename}`;
+      const photoDoc = await createPhotoRecord({
+        filename: req.file.filename,
+        originalName: req.file.originalname,
+        mimeType: req.file.mimetype,
+        sizeBytes: req.file.size,
+        storagePath: req.file.path,
+        ownerId: req.user.id,
+        entityType: 'family_member',
+        entityId: familyMemberId,
+        accessRoles: [ROLES.VOLUNTEER, ROLES.ADMIN, ROLES.SUPERADMIN],
+        isPublic: false,
+      });
+      photoId = photoDoc._id;
+      photoUrl = `/api/photos/${photoDoc._id}`;
     }
 
-    // Generate an ObjectId so we can encode it into the digital QR
-    const familyMemberId = new mongoose.Types.ObjectId();
     const digitalQR = generateDigitalQR(familyMemberId);
+    const opaqueToken = generateOpaqueQRToken();
+
+    // Securely hash passphrase if provided
+    let passphraseHash = null;
+    if (passphrase) {
+      passphraseHash = await bcrypt.hash(passphrase, 10);
+    }
+
+    const hasVerifiedConsent = consentGiven === true || consentGiven === 'true';
 
     const familyMember = await FamilyMember.create({
       _id: familyMemberId,
       registeredBy: req.user.id,
       name,
-      age,
+      age: Number(age),
+      gender: gender || GENDER.OTHER,
+      guardianName: guardianName || req.user.name || null,
       guardianContact,
       address,
-      passphrase, // Stored in plaintext for volunteer to read visually, guarded by select:false
+      medicalNotes: medicalNotes || null,
+      passphrase: passphraseHash,
+      consent: {
+        status: hasVerifiedConsent ? CONSENT_STATUS.VERIFIED : CONSENT_STATUS.LEGACY_UNVERIFIED,
+        given: hasVerifiedConsent,
+        timestamp: hasVerifiedConsent ? new Date() : null,
+        guardianName: guardianName || req.user.name || null,
+      },
       photoUrl,
+      photoId,
       digitalQR,
+      opaqueToken,
     });
 
     logger.info('Family member registered', { 
@@ -54,7 +100,6 @@ async function addFamilyMember(req, res, next) {
       registeredBy: req.user.id 
     });
 
-    // We MUST remove the passphrase from the returned object
     const returnedMember = familyMember.toObject();
     delete returnedMember.passphrase;
 
@@ -83,6 +128,27 @@ async function issueBand(req, res, next) {
       return res.status(400).json({
         error: { code: 'ALREADY_ISSUED', message: 'Physical band has already been issued' },
       });
+    }
+
+    // Require verified guardian consent before band issuance
+    const isConsentVerified = familyMember.consent && familyMember.consent.status === 'verified' && familyMember.consent.given;
+    if (!isConsentVerified) {
+      const { consentGiven, guardianName } = req.body;
+      if (consentGiven === true && guardianName) {
+        familyMember.consent = {
+          status: 'verified',
+          given: true,
+          timestamp: new Date(),
+          guardianName: guardianName.trim(),
+        };
+      } else {
+        return res.status(400).json({
+          error: {
+            code: 'CONSENT_REQUIRED',
+            message: 'Guardian consent must be verified before a physical wristband or QR token can be issued.',
+          },
+        });
+      }
     }
 
     familyMember.physicalBandIssued = true;

@@ -108,7 +108,7 @@ export default function RaiseCase() {
         </Link>
         <div>
           <h1 className="text-2xl font-serif text-brand-maroon tracking-tight">Report Lost Person</h1>
-          <p className="text-sm text-text-muted mt-1">Activate AI face matching for {member.name}.</p>
+          <p className="text-sm text-text-muted mt-1">Activate missing person alert for {member.name}.</p>
         </div>
       </div>
 
@@ -145,7 +145,7 @@ export default function RaiseCase() {
                 Update Photo (Highly Recommended)
               </label>
               <p className="text-xs text-text-muted">
-                If they are wearing different clothes today or you have a clearer photo, upload it now to help the AI cameras find them faster.
+                If they are wearing different clothes today or you have a clearer photo, upload it now to help volunteers and the control room locate them faster.
               </p>
               
               <div className="mt-2 flex items-center gap-4 relative">
@@ -180,7 +180,7 @@ export default function RaiseCase() {
               className="w-full bg-status-sos hover:bg-red-700 text-white font-bold py-6 text-lg mt-4"
             >
               {submitting ? (
-                <><Loader2 className="w-5 h-5 mr-2 animate-spin" /> Activating AI Search...</>
+                <><Loader2 className="w-5 h-5 mr-2 animate-spin" /> Activating Search Alert...</>
               ) : (
                 'Report Missing & Start Search'
               )}

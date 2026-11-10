@@ -21,6 +21,7 @@ const { startExpiryWorker } = require('./services/expiryWorker');
 // Routes
 const authRoutes = require('./routes/auth.routes');
 const healthRoutes = require('./routes/health.routes');
+const metricsRoutes = require('./routes/metrics.routes');
 const zoneRoutes = require('./routes/zone.routes');
 const userRoutes = require('./routes/user.routes');
 const familyRoutes = require('./routes/family.routes');
@@ -29,12 +30,18 @@ const caseRoutes = require('./routes/case.routes');
 const sosRoutes = require('./routes/sos.routes');
 const volunteerRoutes = require('./routes/volunteer.routes');
 const analyticsRoutes = require('./routes/analytics.routes');
+const photoRoutes = require('./routes/photo.routes');
+const lostPersonModuleRoutes = require('./modules/lostPerson/routes');
+const { correlationIdMiddleware } = require('./common/middleware/correlationId');
 const path = require('path');
 
 const app = express();
 const PORT = parseInt(process.env.PORT, 10) || 5000;
 
 // --- Global middleware ---
+
+// Correlation ID context propagation
+app.use(correlationIdMiddleware);
 
 // Security headers
 app.use(helmet());
@@ -51,6 +58,7 @@ app.use((req, res, next) => {
   res.on('finish', () => {
     const duration = Date.now() - start;
     logger.info(`${req.method} ${req.originalUrl} ${res.statusCode}`, {
+      correlationId: req.correlationId,
       method: req.method,
       path: req.originalUrl,
       status: res.statusCode,
@@ -65,7 +73,8 @@ app.use((req, res, next) => {
 // Public routes (no auth)
 app.use('/api/auth', authRoutes);
 app.use('/api/health', healthRoutes);
-app.use('/uploads', express.static(path.join(__dirname, '../../uploads')));
+app.use('/api/metrics', metricsRoutes);
+app.use('/api/photos', photoRoutes);
 app.use(express.static(path.join(__dirname, '../public')));
 
 // Protected routes (require auth)
@@ -73,7 +82,7 @@ app.use('/api/zones', zoneRoutes);
 app.use('/api/users', userRoutes);
 app.use('/api/family-members', familyRoutes);
 app.use('/api/scan', scanRoutes);
-app.use('/api/lost-person-cases', caseRoutes);
+app.use('/api', lostPersonModuleRoutes);
 app.use('/api/sos', sosRoutes);
 app.use('/api/volunteers', volunteerRoutes);
 app.use('/api/analytics', analyticsRoutes);

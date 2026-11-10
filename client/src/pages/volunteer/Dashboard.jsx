@@ -2,7 +2,7 @@ import React from 'react';
 import { Link } from 'react-router-dom';
 import { Card, CardHeader, CardTitle, CardContent } from '../../components/ui/Card';
 import { Button } from '../../components/ui/Button';
-import { AlertTriangle, ScanLine, ShieldAlert, Map, ListTodo, MessageSquare } from 'lucide-react';
+import { AlertTriangle, ScanLine, ShieldAlert, Map, ListTodo, MessageSquare, Camera } from 'lucide-react';
 
 export default function VolunteerDashboard() {
   return (
@@ -43,6 +43,20 @@ export default function VolunteerDashboard() {
 
       {/* Main action cards - responsive grid */}
       <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
+        <Link to="/volunteer/found-person">
+          <Card className="bg-bg-panel border-amber-300/80 shadow-sm hover:border-brand-maroon/70 hover:shadow-md transition-all cursor-pointer group h-full">
+            <CardContent className="p-6 flex items-center gap-4">
+              <div className="p-4 bg-amber-100 text-amber-800 rounded-xl group-hover:scale-105 transition-transform shrink-0">
+                <Camera className="w-7 h-7" />
+              </div>
+              <div>
+                <h3 className="text-base font-bold text-text-primary">Report Found Person</h3>
+                <p className="text-sm text-text-muted mt-0.5">Take photo & compare against active missing complaints.</p>
+              </div>
+            </CardContent>
+          </Card>
+        </Link>
+
         <Link to="/volunteer/issue-band/scan">
           <Card className="bg-bg-panel border-border-color shadow-sm hover:border-brand-maroon/50 hover:shadow-md transition-all cursor-pointer group h-full">
             <CardContent className="p-6 flex items-center gap-4">

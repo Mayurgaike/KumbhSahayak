@@ -24,6 +24,17 @@ function authenticate(req, res, next) {
 
   try {
     const decoded = verifyAccessToken(token);
+
+    // Reject family QR tokens or tokens lacking user roles
+    if (!decoded || decoded.type === 'family_qr' || !decoded.role) {
+      return res.status(401).json({
+        error: {
+          code: 'INVALID_TOKEN',
+          message: 'Access token is invalid or token type not permitted for user authentication',
+        },
+      });
+    }
+
     req.user = {
       id: decoded.id,
       role: decoded.role,

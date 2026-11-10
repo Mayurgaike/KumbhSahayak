@@ -6,6 +6,7 @@ import AdminLayout from './components/layout/AdminLayout';
 import VisitorLayout from './components/layout/VisitorLayout';
 import Login from './pages/auth/Login';
 import Register from './pages/auth/Register';
+import Unauthorized from './pages/auth/Unauthorized';
 import VisitorDashboard from './pages/visitor/Dashboard';
 import AddFamilyMember from './pages/visitor/AddFamilyMember';
 import VolunteerDashboard from './pages/volunteer/Dashboard';
@@ -23,16 +24,17 @@ import SOSDashboard from './pages/sos/SOSDashboard';
 import Navigation from './pages/shared/Navigation';
 import ProvisionVolunteer from './pages/admin/ProvisionVolunteer';
 import VolunteerTasks from './pages/volunteer/VolunteerTasks';
+import ReportFoundPerson from './pages/volunteer/ReportFoundPerson';
 import LiveChat from './pages/shared/LiveChat';
 
 import SocketManager from './components/layout/SocketManager';
 
-// Simple Route Guards
+// Role-Based Route Guards
 function ProtectedRoute({ children, allowedRoles }) {
   const { isAuthenticated, user } = useAuthStore();
-  if (!isAuthenticated) return <Navigate to="/login" />;
+  if (!isAuthenticated) return <Navigate to="/login" replace />;
   if (allowedRoles && !allowedRoles.includes(user?.role)) {
-    return <Navigate to="/unauthorized" />; 
+    return <Navigate to="/unauthorized" replace />;
   }
   return <SocketManager>{children}</SocketManager>;
 }
@@ -45,6 +47,7 @@ function App() {
         <Route element={<VisitorLayout />}>
           <Route path="/login" element={<Login />} />
           <Route path="/register" element={<Register />} />
+          <Route path="/unauthorized" element={<Unauthorized />} />
         </Route>
 
         {/* Public Auth Routes (Admin Theme) */}
@@ -57,19 +60,35 @@ function App() {
           <Route path="/public/status" element={<LiveStatus />} />
         </Route>
 
-        {/* Visitor/Volunteer App */}
+        {/* Shared Authenticated Routes */}
         <Route element={
           <ProtectedRoute allowedRoles={['visitor', 'volunteer', 'admin', 'superadmin']}>
             <VisitorLayout />
           </ProtectedRoute>
         }>
           <Route path="/navigation" element={<Navigation />} />
-          
+        </Route>
+
+        {/* Visitor Dedicated Routes */}
+        <Route element={
+          <ProtectedRoute allowedRoles={['visitor', 'admin', 'superadmin']}>
+            <VisitorLayout />
+          </ProtectedRoute>
+        }>
           <Route path="/visitor" element={<VisitorDashboard />} />
           <Route path="/visitor/add-member" element={<AddFamilyMember />} />
           <Route path="/visitor/raise-case/:memberId" element={<RaiseCase />} />
           <Route path="/visitor/sos" element={<RaiseSOS />} />
+        </Route>
+
+        {/* Volunteer Dedicated Routes (Visitors Strictly Excluded) */}
+        <Route element={
+          <ProtectedRoute allowedRoles={['volunteer', 'admin', 'superadmin']}>
+            <VisitorLayout />
+          </ProtectedRoute>
+        }>
           <Route path="/volunteer" element={<VolunteerDashboard />} />
+          <Route path="/volunteer/found-person" element={<ReportFoundPerson />} />
           <Route path="/volunteer/issue-band/scan" element={<IssueBandScan />} />
           <Route path="/volunteer/issue-band/confirm/:qrCode" element={<IssueBandConfirm />} />
           <Route path="/volunteer/scan" element={<ScanQR />} />
@@ -94,7 +113,7 @@ function App() {
           <Route path="/admin/chat" element={<LiveChat />} />
         </Route>
 
-        <Route path="*" element={<Navigate to="/login" />} />
+        <Route path="*" element={<Navigate to="/login" replace />} />
       </Routes>
     </BrowserRouter>
   );

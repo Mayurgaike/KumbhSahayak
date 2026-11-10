@@ -1,0 +1,499 @@
+openapi: 3.0.3
+info:
+  title: Smart Kumbh Mela Safety Platform — Core API & Lost Person Engine (Nashik 2027)
+  description: >
+    Production-grade OpenAPI specification for the Smart Kumbh Mela Safety Platform.
+    Covers the hardened Lost Person module, biometric matching pipeline, opaque QR wristbands,
+    chain-of-custody logging, control-room review queue, cryptographic handover OTP verification,
+    superadmin system configuration, audit viewer, GDPR anonymisation, and observability.
+  version: 2.0.0
+  contact:
+    name: Nashik Municipal Corporation (NMC) Safety Division & Antigravity Engineering
+servers:
+  - url: http://localhost:5000/api
+    description: Primary Node.js Backend API
+  - url: http://localhost:8000
+    description: Python FastAPI Biometric Vector AI Microservice
+
+security:
+  - BearerAuth: []
+
+paths:
+  /health:
+    get:
+      tags:
+        - System
+      summary: Comprehensive health and dependency readiness check
+      description: Returns health status of MongoDB, FastAPI AI service, and Node process memory telemetry.
+      security: []
+      responses:
+        '200':
+          description: System operational (or degraded if non-critical dependency is unreachable)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HealthResponse'
+        '503':
+          description: Core dependency down (e.g. MongoDB disconnected)
+
+  /metrics:
+    get:
+      tags:
+        - System
+      summary: Real-time crowd safety metrics, queue depths, and matching latency
+      description: Returns JSON metrics or Prometheus scrape text (via ?format=prometheus).
+      security: []
+      parameters:
+        - name: format
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [json, prometheus]
+      responses:
+        '200':
+          description: Telemetry data retrieved successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MetricsResponse'
+            text/plain:
+              schema:
+                type: string
+
+  /auth/register:
+    post:
+      tags:
+        - Auth
+      summary: Register a new user (Visitor, Volunteer, Admin)
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name, phone, role, password]
+              properties:
+                name: { type: string, example: "Rajesh Patil" }
+                phone: { type: string, example: "+919876543210" }
+                role: { type: string, enum: [visitor, volunteer, admin], example: "visitor" }
+                password: { type: string, format: password, example: "Secret123!" }
+      responses:
+        '201':
+          description: User registered successfully
+
+  /auth/login:
+    post:
+      tags:
+        - Auth
+      summary: Authenticate user and receive access & refresh tokens
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [phone, password]
+              properties:
+                phone: { type: string, example: "+919876543210" }
+                password: { type: string, format: password, example: "Secret123!" }
+      responses:
+        '200':
+          description: Authentication successful
+
+  /lost-person-cases:
+    post:
+      tags:
+        - Lost Person Cases
+      summary: Register a missing person report
+      description: Creates a new case, runs face quality checks, uploads sanitized photo, and enqueues vector matching.
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              properties:
+                name: { type: string }
+                age: { type: integer }
+                gender: { type: string, enum: [male, female, other] }
+                clothingDescription: { type: string }
+                contactPhone: { type: string }
+                photo: { type: string, format: binary }
+                idempotencyKey: { type: string }
+      responses:
+        '201':
+          description: Case registered and searching initiated
+        '409':
+          description: Active case already exists for this person
+    get:
+      tags:
+        - Lost Person Cases
+      summary: List cases with filtering and pagination
+      parameters:
+        - name: status
+          in: query
+          schema: { type: string }
+        - name: search
+          in: query
+          schema: { type: string }
+        - name: page
+          in: query
+          schema: { type: integer, default: 1 }
+        - name: limit
+          in: query
+          schema: { type: integer, default: 20 }
+      responses:
+        '200':
+          description: Paginated cases list
+
+  /lost-person-cases/{id}:
+    get:
+      tags:
+        - Lost Person Cases
+      summary: Retrieve single case details
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        '200':
+          description: Case document details
+
+  /lost-person-cases/{id}/cancel:
+    patch:
+      tags:
+        - Lost Person Cases
+      summary: Cancel an active lost person case
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [reason]
+              properties:
+                reason: { type: string, example: "Person found independently by family" }
+      responses:
+        '200':
+          description: Case cancelled successfully
+
+  /lost-person-cases/{id}/verify-handover:
+    post:
+      tags:
+        - Handover & Reunion
+      summary: Verify guardian 6-digit OTP and complete reunion
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [otp]
+              properties:
+                otp: { type: string, example: "492817" }
+                notes: { type: string }
+      responses:
+        '200':
+          description: OTP verified and case transitioned to REUNITED
+        '400':
+          description: Invalid OTP or attempt limit exceeded
+
+  /found-persons:
+    post:
+      tags:
+        - Found Persons
+      summary: Register an unaccompanied or lost individual found on premises
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [description, currentCustodyPoint]
+              properties:
+                estimatedAge: { type: integer }
+                gender: { type: string, enum: [male, female, other] }
+                description: { type: string }
+                currentCustodyPoint: { type: string }
+                photo: { type: string, format: binary }
+      responses:
+        '201':
+          description: Found person registered and matching job triggered
+    get:
+      tags:
+        - Found Persons
+      summary: List registered found persons
+      responses:
+        '200':
+          description: Paginated list of found persons
+
+  /matches:
+    get:
+      tags:
+        - Matches & Review Queue
+      summary: List match candidates awaiting human review
+      parameters:
+        - name: status
+          in: query
+          schema: { type: string, default: pending }
+      responses:
+        '200':
+          description: List of candidates with photo URLs and similarity scores
+
+  /matches/{id}/lock:
+    post:
+      tags:
+        - Matches & Review Queue
+      summary: Acquire exclusive review lock on a candidate
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        '200':
+          description: Reviewer lock acquired with 30s expiry
+        '409':
+          description: Candidate currently locked by another reviewer
+
+  /matches/{id}/heartbeat:
+    post:
+      tags:
+        - Matches & Review Queue
+      summary: Renew reviewer lock heartbeat (extends by 30s)
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        '200':
+          description: Reviewer lock renewed
+
+  /matches/{id}/confirm:
+    post:
+      tags:
+        - Matches & Review Queue
+      summary: Confirm biometric match candidate
+      description: Transitions case to MATCH_CONFIRMED and generates cryptographically hashed handover OTP.
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        '200':
+          description: Match confirmed and handover OTP generated
+
+  /matches/{id}/reject:
+    post:
+      tags:
+        - Matches & Review Queue
+      summary: Reject biometric match candidate
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                rejectionReason: { type: string }
+      responses:
+        '200':
+          description: Match rejected, case returned to active search
+
+  /custody/logs:
+    get:
+      tags:
+        - Custody
+      summary: Retrieve custody movement history
+      parameters:
+        - name: caseId
+          in: query
+          schema: { type: string }
+        - name: foundPersonId
+          in: query
+          schema: { type: string }
+      responses:
+        '200':
+          description: Chain of custody logs
+
+  /admin/config:
+    get:
+      tags:
+        - Admin
+      summary: Get global system configuration tunables (Super Admin only)
+      responses:
+        '200':
+          description: SystemConfig document
+    patch:
+      tags:
+        - Admin
+      summary: Update runtime tunables (thresholds, timeouts, retention)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SystemConfigUpdate'
+      responses:
+        '200':
+          description: Configuration updated and recorded in AuditLog
+
+  /admin/audit-logs:
+    get:
+      tags:
+        - Admin
+      summary: Query immutable audit trail (Admin & Super Admin)
+      parameters:
+        - name: entityType
+          in: query
+          schema: { type: string, enum: [case, match, custody, config, photo] }
+        - name: action
+          in: query
+          schema: { type: string }
+        - name: actorId
+          in: query
+          schema: { type: string }
+        - name: page
+          in: query
+          schema: { type: integer, default: 1 }
+        - name: limit
+          in: query
+          schema: { type: integer, default: 20 }
+      responses:
+        '200':
+          description: Paginated audit records
+
+  /admin/cases/{id}/anonymize:
+    post:
+      tags:
+        - Admin
+      summary: Anonymize closed case and scrub PII & biometric embeddings (Super Admin only)
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                reason: { type: string }
+                force: { type: boolean, default: false }
+      responses:
+        '200':
+          description: Case anonymized and photo files deleted from disk
+        '400':
+          description: Cannot anonymize active case without force=true
+
+  /photos/{photoId}:
+    get:
+      tags:
+        - Photos
+      summary: Stream authorized photo with EXIF-stripped security headers
+      description: Accessible via Bearer JWT OR signed HMAC query token (?token=...).
+      parameters:
+        - name: photoId
+          in: path
+          required: true
+          schema: { type: string }
+        - name: token
+          in: query
+          required: false
+          schema: { type: string }
+      responses:
+        '200':
+          description: Image stream with X-Content-Type-Options nosniff
+          content:
+            image/jpeg:
+              schema:
+                type: string
+                format: binary
+        '403':
+          description: Token expired or permission denied
+
+components:
+  securitySchemes:
+    BearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+    ServiceKeyAuth:
+      type: apiKey
+      in: header
+      name: X-Service-Key
+
+  schemas:
+    HealthResponse:
+      type: object
+      properties:
+        status: { type: string, enum: [ok, degraded, unhealthy] }
+        timestamp: { type: string, format: date-time }
+        uptimeSeconds: { type: integer }
+        services:
+          type: object
+          properties:
+            database:
+              type: object
+              properties:
+                status: { type: string }
+                latencyMs: { type: integer, nullable: true }
+            aiService:
+              type: object
+              properties:
+                status: { type: string }
+                url: { type: string }
+                latencyMs: { type: integer, nullable: true }
+
+    MetricsResponse:
+      type: object
+      properties:
+        timestamp: { type: string, format: date-time }
+        cases:
+          type: object
+          properties:
+            active: { type: integer }
+            total: { type: integer }
+            reunited: { type: integer }
+            anonymized: { type: integer }
+        matchingQueue:
+          type: object
+          properties:
+            depth: { type: integer }
+            pending: { type: integer }
+            processing: { type: integer }
+            avgLatencyMs: { type: integer, nullable: true }
+
+    SystemConfigUpdate:
+      type: object
+      properties:
+        matchingThresholdHigh: { type: number, minimum: 50, maximum: 100 }
+        matchingThresholdLow: { type: number, minimum: 30, maximum: 90 }
+        escalationTimeoutMinutes: { type: integer, minimum: 1, maximum: 1440 }
+        retentionDaysClosedCases: { type: integer, minimum: 1, maximum: 365 }
+        maxHandoverOtpAttempts: { type: integer, minimum: 1, maximum: 10 }
+        handoverOtpExpiryMinutes: { type: integer, minimum: 5, maximum: 1440 }
+

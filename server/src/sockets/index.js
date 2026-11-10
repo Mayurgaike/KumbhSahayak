@@ -109,7 +109,7 @@ function initSockets(httpServer) {
         const { LostPersonCase } = require('../models');
         const lostCase = await LostPersonCase.findById(caseId);
         
-        if (lostCase && lostCase.status === 'open') {
+        if (lostCase && (lostCase.status === 'open' || ['REPORTED', 'SEARCHING', 'MATCH_PENDING_REVIEW'].includes(lostCase.status))) {
           // Update case with match info
           lostCase.matchedZone = zoneId;
           lostCase.matchedAt = ts || new Date();

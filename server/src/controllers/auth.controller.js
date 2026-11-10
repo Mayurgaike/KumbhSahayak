@@ -84,8 +84,19 @@ async function login(req, res, next) {
   try {
     const { phone, password } = req.body;
 
-    // Find user and explicitly select passwordHash (excluded by default)
-    const user = await User.findOne({ phone }).select('+passwordHash');
+    // Find user by phone (flexible with/without +91 country prefix) and select passwordHash
+    const cleanPhone = phone.trim();
+    const phoneVariations = [cleanPhone];
+    if (cleanPhone.startsWith('+91')) {
+      phoneVariations.push(cleanPhone.slice(3));
+    } else if (cleanPhone.startsWith('91') && cleanPhone.length === 12) {
+      phoneVariations.push(cleanPhone.slice(2));
+      phoneVariations.push('+' + cleanPhone);
+    } else {
+      phoneVariations.push('+91' + cleanPhone);
+    }
+
+    const user = await User.findOne({ phone: { $in: phoneVariations } }).select('+passwordHash');
     if (!user) {
       return res.status(401).json({
         error: {
