@@ -1,37 +1,40 @@
 import React, { useState, useEffect } from 'react';
 import { useNavigate, useParams, Link } from 'react-router-dom';
 import api from '../../lib/api';
-import { Card, CardHeader, CardTitle, CardContent } from '../../components/ui/Card';
+import useAuthStore from '../../store/useAuthStore';
+import { Card, CardContent } from '../../components/ui/Card';
 import { Button } from '../../components/ui/Button';
+import PageHeader from '../../components/common/PageHeader';
 import { Input } from '../../components/ui/Input';
-import { ArrowLeft, Loader2, Upload, AlertTriangle } from 'lucide-react';
+import { Loader2, Upload, AlertTriangle } from 'lucide-react';
+import { getPhotoUrl } from '../../lib/utils';
 
 export default function RaiseCase() {
   const { memberId } = useParams();
   const navigate = useNavigate();
-  
+  const { token } = useAuthStore();
+
   const [member, setMember] = useState(null);
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState(null);
-  
-  // Optional new photo
+
+  const [clothingDescription, setClothingDescription] = useState('');
+  const [lastSeenLocationDescription, setLastSeenLocationDescription] = useState('');
   const [photo, setPhoto] = useState(null);
   const [photoPreview, setPhotoPreview] = useState(null);
 
   useEffect(() => {
-    // We don't have a GET /api/family-members/:id route strictly defined in earlier steps, 
-    // so we'll fetch all and filter.
     const fetchMember = async () => {
       try {
         const res = await api.get('/api/family-members');
-        const found = res.data.familyMembers.find(m => m._id === memberId);
+        const found = (res.data.familyMembers || []).find((m) => m._id === memberId);
         if (found) {
           setMember(found);
         } else {
           setError('Family member not found.');
         }
-      } catch (err) {
+      } catch {
         setError('Failed to fetch family member.');
       } finally {
         setLoading(false);
@@ -41,13 +44,11 @@ export default function RaiseCase() {
   }, [memberId]);
 
   const handlePhotoChange = (e) => {
-    const file = e.target.files[0];
+    const file = e.target.files?.[0];
     if (file) {
       setPhoto(file);
       const reader = new FileReader();
-      reader.onloadend = () => {
-        setPhotoPreview(reader.result);
-      };
+      reader.onloadend = () => setPhotoPreview(reader.result);
       reader.readAsDataURL(file);
     }
   };
@@ -60,17 +61,20 @@ export default function RaiseCase() {
     try {
       const formData = new FormData();
       formData.append('familyMemberId', memberId);
+      if (clothingDescription.trim()) {
+        formData.append('clothingDescription', clothingDescription.trim());
+      }
+      if (lastSeenLocationDescription.trim()) {
+        formData.append('lastSeenLocationDescription', lastSeenLocationDescription.trim());
+      }
       if (photo) {
         formData.append('photo', photo);
       }
 
       await api.post('/api/lost-person-cases', formData, {
-        headers: {
-          'Content-Type': 'multipart/form-data',
-        },
+        headers: { 'Content-Type': 'multipart/form-data' },
       });
 
-      // Navigate back to visitor dashboard where they will see the active case
       navigate('/visitor');
     } catch (err) {
       setError(err.response?.data?.error?.message || 'Failed to raise case. Please try again.');
@@ -82,7 +86,7 @@ export default function RaiseCase() {
   if (loading) {
     return (
       <div className="flex justify-center items-center h-[50vh]">
-        <Loader2 className="w-8 h-8 animate-spin text-accent-gold" />
+        <Loader2 className="w-8 h-8 animate-spin text-brand-maroon" />
       </div>
     );
   }
@@ -98,74 +102,87 @@ export default function RaiseCase() {
     );
   }
 
-  return (
-    <div className="max-w-xl mx-auto pb-8">
-      <div className="flex items-center gap-4 pb-4">
-        <Link to="/visitor">
-          <Button variant="ghost" size="icon" className="shrink-0 text-text-muted hover:text-text-primary">
-            <ArrowLeft className="w-5 h-5" />
-          </Button>
-        </Link>
-        <div>
-          <h1 className="text-2xl font-serif text-brand-maroon tracking-tight">Report Lost Person</h1>
-          <p className="text-sm text-text-muted mt-1">Activate missing person alert for {member.name}.</p>
-        </div>
-      </div>
+  const memberPhoto = getPhotoUrl(member.photoUrl, token);
 
-      <Card className="bg-bg-panel border-status-sos shadow-sm">
-        <div className="bg-status-sos/10 px-6 py-3 border-b border-status-sos/20 flex items-center gap-3">
-          <AlertTriangle className="w-5 h-5 text-status-sos" />
-          <p className="text-sm font-bold text-status-sos">EMERGENCY ALERT</p>
+  return (
+    <div className="max-w-xl mx-auto pb-8 space-y-4">
+      <PageHeader
+        title="Report Missing Person"
+        subtitle={`Notify volunteers and help booths about ${member.name}.`}
+        backTo="/visitor"
+      />
+
+      <Card className="bg-bg-panel border-status-sos/50 shadow-sm overflow-hidden">
+        <div className="bg-status-sos/10 px-5 py-2.5 border-b border-status-sos/20 flex items-center gap-2">
+          <AlertTriangle className="w-4 h-4 text-status-sos" />
+          <p className="text-xs font-bold uppercase tracking-wider text-status-sos">Emergency Missing Alert</p>
         </div>
-        
-        <CardContent className="p-6">
-          <form onSubmit={handleSubmit} className="space-y-6">
+
+        <CardContent className="p-5">
+          <form onSubmit={handleSubmit} className="space-y-4">
             {error && (
               <div className="p-3 text-sm bg-status-sos/10 text-status-sos border border-status-sos/20 rounded font-medium">
                 {error}
               </div>
             )}
 
-            <div className="bg-bg-base p-4 rounded-md border border-border-color flex gap-4 items-center">
-              {member.photoUrl ? (
-                <img src={member.photoUrl} alt={member.name} className="w-16 h-16 rounded-full object-cover border border-border-color" />
+            <div className="bg-bg-base p-3 rounded-md border border-border-color flex gap-3 items-center">
+              {memberPhoto ? (
+                <img src={memberPhoto} alt={member.name} className="w-14 h-14 rounded-full object-cover border border-border-color" />
               ) : (
-                <div className="w-16 h-16 rounded-full bg-gray-200 border border-border-color flex items-center justify-center text-gray-400">
+                <div className="w-14 h-14 rounded-full bg-gray-200 border border-border-color flex items-center justify-center text-[10px] text-gray-500">
                   No Photo
                 </div>
               )}
               <div>
                 <p className="font-bold text-text-primary">{member.name}</p>
-                <p className="text-sm text-text-muted">Age: {member.age}</p>
+                <p className="text-xs text-text-muted">Age: {member.age} {member.gender ? `• ${member.gender}` : ''}</p>
               </div>
             </div>
 
-            <div className="space-y-2">
-              <label className="block text-sm font-semibold tracking-wide text-text-primary">
-                Update Photo (Highly Recommended)
+            <div className="space-y-1.5">
+              <label className="block text-xs font-semibold uppercase tracking-wide text-text-primary">
+                Last Seen Location (Optional)
               </label>
-              <p className="text-xs text-text-muted">
-                If they are wearing different clothes today or you have a clearer photo, upload it now to help volunteers and the control room locate them faster.
-              </p>
-              
-              <div className="mt-2 flex items-center gap-4 relative">
+              <Input
+                value={lastSeenLocationDescription}
+                onChange={(e) => setLastSeenLocationDescription(e.target.value)}
+                placeholder="e.g. Near Ramkund Ghat Gate 2"
+                className="bg-white"
+              />
+            </div>
+
+            <div className="space-y-1.5">
+              <label className="block text-xs font-semibold uppercase tracking-wide text-text-primary">
+                Clothing & Notes (Optional)
+              </label>
+              <Input
+                value={clothingDescription}
+                onChange={(e) => setClothingDescription(e.target.value)}
+                placeholder="e.g. Yellow shirt, blue jeans, red cap"
+                className="bg-white"
+              />
+            </div>
+
+            <div className="space-y-1.5">
+              <label className="block text-xs font-semibold uppercase tracking-wide text-text-primary">
+                Recent Photo (Optional)
+              </label>
+              <div className="flex items-center gap-4 relative">
                 {photoPreview ? (
-                  <img src={photoPreview} alt="Preview" className="w-20 h-20 rounded object-cover border-2 border-accent-gold" />
+                  <img src={photoPreview} alt="Preview" className="w-20 h-20 rounded object-cover border border-border-color" />
                 ) : (
-                  <div className="w-20 h-20 rounded bg-bg-base border-2 border-dashed border-border-color flex flex-col items-center justify-center text-text-muted hover:border-accent-primary transition-colors">
-                    <Upload className="w-6 h-6 mb-1" />
-                    <span className="text-[10px] uppercase font-bold tracking-wider">Upload</span>
+                  <div className="w-20 h-20 rounded bg-bg-base border border-dashed border-border-color flex flex-col items-center justify-center text-text-muted">
+                    <Upload className="w-5 h-5 mb-1" />
+                    <span className="text-[10px] uppercase font-bold">Upload</span>
                   </div>
                 )}
-                
-                {/* Invisible file input covering the area */}
-                <input 
-                  type="file" 
-                  accept="image/*" 
+                <input
+                  type="file"
+                  accept="image/*"
                   onChange={handlePhotoChange}
                   className="absolute inset-0 w-20 h-20 opacity-0 cursor-pointer"
                 />
-                
                 {photoPreview && (
                   <Button type="button" variant="outline" size="sm" onClick={() => { setPhoto(null); setPhotoPreview(null); }}>
                     Clear
@@ -174,13 +191,13 @@ export default function RaiseCase() {
               </div>
             </div>
 
-            <Button 
-              type="submit" 
-              disabled={submitting} 
-              className="w-full bg-status-sos hover:bg-red-700 text-white font-bold py-6 text-lg mt-4"
+            <Button
+              type="submit"
+              disabled={submitting}
+              className="w-full bg-status-sos hover:bg-red-700 text-white font-bold py-5 text-base"
             >
               {submitting ? (
-                <><Loader2 className="w-5 h-5 mr-2 animate-spin" /> Activating Search Alert...</>
+                <><Loader2 className="w-4 h-4 mr-2 animate-spin" /> Sending Alert...</>
               ) : (
                 'Report Missing & Start Search'
               )}

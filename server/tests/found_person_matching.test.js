@@ -104,7 +104,7 @@ test('Volunteer Found Person Registration & Immediate Comparison', async (t) => 
     const confirmResult = await confirmMatch(matchedCandidate._id, volunteer, 'Visual confirmation by volunteer');
     assert.ok(confirmResult.candidate, 'Candidate confirmed');
     assert.equal(confirmResult.candidate.status, MATCH_STATUS.CONFIRMED);
-    assert.equal(confirmResult.caseDoc.status, CASE_STATUS.MATCH_CONFIRMED);
+    assert.equal(confirmResult.caseDoc.status, CASE_STATUS.FAMILY_INFORMED);
     assert.ok(confirmResult.plainOtp, '6-digit handover OTP should be generated');
 
   } catch (err) {

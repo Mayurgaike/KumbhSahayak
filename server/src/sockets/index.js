@@ -82,6 +82,9 @@ function initSockets(httpServer) {
         if (department) {
           socket.join(`${role}:zone_${zoneId}:${department}`);
         }
+        if (role === 'admin' || role === 'superadmin') {
+          socket.join('control_room');
+        }
         logger.info(`${role} joined zone room`, { socketId: socket.id, zoneId, department });
       }
     });
@@ -89,15 +92,19 @@ function initSockets(httpServer) {
     // Handle authentication/room joining for superadmins
     socket.on('join:superadmin', () => {
       socket.join('superadmin');
+      socket.join('control_room');
       logger.info('Superadmin joined global room', { socketId: socket.id });
     });
 
-    // Handle authentication/room joining for standard users (for raising cases)
+    // Handle authentication/room joining for standard users (for raising cases & visitor broadcasts)
     socket.on('join:user', (payload) => {
-      const { userId } = payload;
+      const { userId, role } = payload || {};
       if (userId) {
         socket.join(`user:${userId}`);
-        logger.info('User joined personal room', { socketId: socket.id, userId });
+        if (role === 'visitor') {
+          socket.join('visitors');
+        }
+        logger.info('User joined personal room', { socketId: socket.id, userId, role });
       }
     });
 

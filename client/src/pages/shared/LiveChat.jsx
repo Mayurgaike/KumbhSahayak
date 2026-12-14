@@ -2,9 +2,11 @@ import React, { useState, useEffect, useRef } from 'react';
 import { Link } from 'react-router-dom';
 import useAuthStore from '../../store/useAuthStore';
 import { socket } from '../../lib/socket';
-import { Card, CardHeader, CardTitle, CardContent } from '../../components/ui/Card';
+import { Card, CardContent } from '../../components/ui/Card';
+import { BackButton } from '../../components/common/PageHeader';
+import { getRoleHomePath } from '../../components/layout/SidebarLayout';
 import { Button } from '../../components/ui/Button';
-import { Send, MessageSquare, ArrowLeft } from 'lucide-react';
+import { Send, MessageSquare } from 'lucide-react';
 import { cn } from '../../lib/utils';
 
 export default function LiveChat() {
@@ -48,28 +50,27 @@ export default function LiveChat() {
 
   if (!user?.zoneId) {
     return (
-      <div className="flex justify-center items-center h-[50vh] text-text-muted">
-        <p>You must be assigned to a zone to use Live Chat.</p>
+      <div className="space-y-4">
+        <BackButton to={getRoleHomePath(user?.role)} />
+        <div className="flex justify-center items-center h-[45vh] text-text-muted bg-bg-panel rounded-lg border border-border-color">
+          <p>You must be assigned to a zone to use Zone Communications.</p>
+        </div>
       </div>
     );
   }
 
   return (
     <div className={cn("max-w-4xl mx-auto h-[calc(100vh-140px)] flex flex-col")}>
-      <div className="flex items-center gap-4 border-b border-border-color pb-4 mb-4 shrink-0">
-        <Link to={isAdmin ? '/admin' : '/volunteer'}>
-          <Button variant="ghost" size="icon" className="shrink-0 text-text-muted hover:text-text-primary">
-            <ArrowLeft className="w-5 h-5" />
-          </Button>
-        </Link>
-        <div className={cn("p-3 rounded-full", isAdmin ? "bg-accent-primary/20 text-accent-primary" : "bg-accent-gold/20 text-accent-gold")}>
-          <MessageSquare className="w-6 h-6" />
+      <div className="flex items-center gap-3 border-b border-border-color pb-4 mb-4 shrink-0">
+        <BackButton to={getRoleHomePath(user?.role)} />
+        <div className="p-2.5 rounded-full bg-amber-100 text-brand-maroon">
+          <MessageSquare className="w-5 h-5" />
         </div>
         <div>
-          <h1 className={cn("text-2xl font-bold tracking-tight", isAdmin ? "" : "text-brand-maroon")}>
+          <h1 className="text-2xl font-bold font-serif text-brand-maroon tracking-tight">
             Zone Communications
           </h1>
-          <p className="text-sm text-text-muted mt-1 font-mono uppercase">
+          <p className="text-xs text-text-muted font-mono uppercase">
             SECURE CHANNEL &bull; {targetRole}
           </p>
         </div>

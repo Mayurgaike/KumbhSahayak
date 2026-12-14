@@ -1,5 +1,5 @@
 const bcrypt = require('bcryptjs');
-const { User, Emergency, LostPersonCase, Zone } = require('../models');
+const { User, Emergency, LostPersonCase, Zone, AssignedTask } = require('../models');
 const { ACTIVE_CASE_STATUSES } = require('../constants/lostPersonConstants');
 const logger = require('../config/logger');
 
@@ -11,7 +11,7 @@ const SALT_ROUNDS = 10;
  */
 async function createVolunteer(req, res, next) {
   try {
-    const { name, phone, password, zoneId } = req.body;
+    const { name, phone, password, zoneId, department } = req.body;
 
     // 1. Verify zone exists
     const zone = await Zone.findById(zoneId);
@@ -28,13 +28,15 @@ async function createVolunteer(req, res, next) {
     // 3. Hash password
     const passwordHash = await bcrypt.hash(password, SALT_ROUNDS);
 
-    // 4. Create explicitly as volunteer
+    // 4. Create explicitly as volunteer linked to creating admin/superadmin
     const volunteer = await User.create({
       role: 'volunteer',
       name,
       phone,
       passwordHash,
       zoneId,
+      department: department || 'general',
+      createdBy: req.user.id,
     });
 
     logger.info('Volunteer created securely by admin', { volunteerId: volunteer._id, createdBy: req.user.id });
@@ -75,9 +77,18 @@ async function getTasks(req, res, next) {
     }).populate('familyMemberId', 'name age gender')
       .sort({ matchedAt: -1 });
 
+    // 3. Supervisor-assigned tasks for this volunteer
+    const assignedTasks = await AssignedTask.find({
+      assignedTo: volunteerId,
+    })
+      .populate('assignedBy', 'name role')
+      .populate('zoneId', 'name')
+      .sort({ createdAt: -1 });
+
     return res.status(200).json({
       sosCases,
-      lostPersonCases
+      lostPersonCases,
+      assignedTasks,
     });
   } catch (err) {
     next(err);

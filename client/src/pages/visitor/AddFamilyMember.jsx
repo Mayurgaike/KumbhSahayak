@@ -2,14 +2,16 @@ import React, { useState } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
 import api from '../../lib/api';
 import { Button } from '../../components/ui/Button';
+import PageHeader from '../../components/common/PageHeader';
 import { Input } from '../../components/ui/Input';
-import { Card, CardHeader, CardTitle, CardContent } from '../../components/ui/Card';
-import { ArrowLeft, Upload, Loader2 } from 'lucide-react';
+import { Card, CardContent } from '../../components/ui/Card';
+import { Upload, Loader2 } from 'lucide-react';
 
 export default function AddFamilyMember() {
   const [formData, setFormData] = useState({
     name: '',
     age: '',
+    gender: 'male',
     guardianContact: '',
     address: '',
     passphrase: '',
@@ -51,18 +53,12 @@ export default function AddFamilyMember() {
   };
 
   return (
-    <div className="max-w-xl mx-auto pb-8">
-      <div className="flex items-center gap-4 border-b border-border-color pb-4">
-        <Link to="/visitor">
-          <Button variant="ghost" size="icon" className="shrink-0 text-text-muted hover:text-text-primary">
-            <ArrowLeft className="w-5 h-5" />
-          </Button>
-        </Link>
-        <div>
-          <h1 className="text-2xl font-serif text-brand-maroon tracking-tight">Register Family Member</h1>
-          <p className="text-sm text-text-muted mt-1">Generate a digital safety QR token instantly.</p>
-        </div>
-      </div>
+    <div className="max-w-xl mx-auto pb-8 space-y-5">
+      <PageHeader
+        title="Register Family Member"
+        subtitle="Generate a digital safety QR token instantly."
+        backTo="/visitor"
+      />
 
       <Card className="bg-bg-panel border-border-color shadow-sm">
         <CardContent className="p-4 sm:p-6">
@@ -78,10 +74,23 @@ export default function AddFamilyMember() {
               <Input name="name" value={formData.name} onChange={handleChange} required />
             </div>
 
-            <div className="grid grid-cols-2 gap-4">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
               <div className="space-y-1.5">
                 <label className="block text-xs font-semibold tracking-wide uppercase text-accent-primary">Age <span className="text-status-sos">*</span></label>
                 <Input type="number" name="age" value={formData.age} onChange={handleChange} min="0" className="tabular-nums" required />
+              </div>
+              <div className="space-y-1.5">
+                <label className="block text-xs font-semibold tracking-wide uppercase text-accent-primary">Gender <span className="text-status-sos">*</span></label>
+                <select
+                  name="gender"
+                  value={formData.gender}
+                  onChange={handleChange}
+                  className="w-full h-10 px-3 bg-white border border-border-color rounded-md text-sm text-text-primary focus:outline-none focus:ring-1 focus:ring-brand-maroon"
+                >
+                  <option value="male">Male</option>
+                  <option value="female">Female</option>
+                  <option value="other">Other</option>
+                </select>
               </div>
               <div className="space-y-1.5">
                 <label className="block text-xs font-semibold tracking-wide uppercase text-accent-primary">Guardian Contact <span className="text-status-sos">*</span></label>

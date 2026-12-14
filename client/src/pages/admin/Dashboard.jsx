@@ -2,67 +2,75 @@ import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import api from '../../lib/api';
 import useAuthStore from '../../store/useAuthStore';
-import { socket, connectSocket, disconnectSocket, joinRoom } from '../../lib/socket';
+import { socket } from '../../lib/socket';
+import PageHeader from '../../components/common/PageHeader';
 import { Card, CardContent, CardHeader, CardTitle } from '../../components/ui/Card';
-import { Loader2, Users, AlertTriangle, Map, ShieldAlert, UserPlus, MessageSquare } from 'lucide-react';
+import { Button } from '../../components/ui/Button';
+import {
+  Loader2,
+  Users,
+  AlertTriangle,
+  Map,
+  ShieldAlert,
+  UserPlus,
+  MessageSquare,
+  Eye,
+  Camera,
+  ClipboardList,
+  Siren,
+} from 'lucide-react';
 import { cn } from '../../lib/utils';
 
 const getDensityStyles = (level) => {
   switch (level?.toLowerCase()) {
     case 'critical':
-      return 'bg-status-sos/20 text-status-sos border-status-sos shadow-[0_0_15px_rgba(239,68,68,0.5)]';
     case 'high':
-      return 'bg-status-high/20 text-status-high border-status-high';
+      return 'bg-red-50 text-status-high border-red-300';
     case 'medium':
-      return 'bg-status-medium/20 text-status-medium border-status-medium';
-    case 'low':
-      return 'bg-status-low/20 text-status-low border-status-low';
+      return 'bg-amber-50 text-status-medium border-amber-300';
     default:
-      return 'bg-gray-800 text-gray-400 border-gray-700';
+      return 'bg-emerald-50 text-status-low border-emerald-300';
   }
 };
 
 export default function AdminDashboard() {
   const { user } = useAuthStore();
   const [zones, setZones] = useState([]);
+  const [oversight, setOversight] = useState(null);
   const [loading, setLoading] = useState(true);
   const [activeAlert, setActiveAlert] = useState(null);
 
   useEffect(() => {
-    const fetchStatuses = async () => {
+    const fetchAll = async () => {
       try {
-        const res = await api.get('/api/zones/status');
-        setZones(res.data.zones);
+        const [zonesRes, oversightRes] = await Promise.all([
+          api.get('/api/zones/status'),
+          api.get('/api/oversight/admin-overview'),
+        ]);
+        setZones(zonesRes.data.zones || []);
+        setOversight(oversightRes.data?.data || oversightRes.data);
       } catch (err) {
-        console.error('Failed to load zones', err);
+        console.error('Failed to load Zone Admin dashboard data', err);
       } finally {
         setLoading(false);
       }
     };
-    
-    fetchStatuses();
+
+    fetchAll();
 
     const handleZoneUpdate = (payload) => {
-      setZones(prev => prev.map(zone => {
-        if (zone._id === payload.zoneId) {
-          return {
-            ...zone,
-            currentDensity: payload.densityLevel,
-            currentHeadcount: payload.peopleCount
-          };
-        }
-        return zone;
-      }));
+      setZones((prev) =>
+        prev.map((zone) =>
+          zone._id === payload.zoneId
+            ? { ...zone, currentDensity: payload.densityLevel, currentHeadcount: payload.peopleCount }
+            : zone
+        )
+      );
     };
 
     const handleAlert = (payload) => {
-      // payload: { zoneId, message, peopleCount, timestamp }
       setActiveAlert(payload);
-      
-      // Auto-hide alert after 10 seconds if no new alerts come in
-      setTimeout(() => {
-        setActiveAlert(null);
-      }, 10000);
+      setTimeout(() => setActiveAlert(null), 10000);
     };
 
     socket.on('zone:status', handleZoneUpdate);
@@ -71,117 +79,229 @@ export default function AdminDashboard() {
     return () => {
       socket.off('zone:status', handleZoneUpdate);
       socket.off('alert:zone', handleAlert);
-      disconnectSocket();
     };
   }, [user]);
 
   if (loading) {
     return (
       <div className="flex justify-center items-center h-[50vh]">
-        <Loader2 className="w-8 h-8 animate-spin text-accent-gold" />
+        <Loader2 className="w-8 h-8 animate-spin text-brand-maroon" />
       </div>
     );
   }
 
+  const summary = oversight?.summary || {};
+  const volunteers = oversight?.volunteers || [];
+
   return (
-    <div className="space-y-6">
-      <div className="flex justify-between items-end border-b border-border-color pb-4">
-        <div>
-          <h1 className="text-2xl font-bold text-text-primary tracking-tight">Command Center</h1>
-          <p className="text-sm text-text-muted mt-1 font-mono">LIVE // CROWD TELEMETRY</p>
-        </div>
-        <div className="flex items-center gap-2 text-xs font-mono bg-status-success/10 text-status-success px-3 py-1.5 rounded border border-status-success/20">
-          <div className="w-2 h-2 rounded-full bg-status-success animate-pulse"></div>
-          SYSTEM ONLINE
-        </div>
-      </div>
+    <div className="space-y-6 pb-12">
+      <PageHeader
+        title="Zone Admin Command Center"
+        subtitle={`Zone: ${summary.zoneName || 'Assigned Sector'} • Manage field volunteers, track solved work, and monitor crowd telemetry.`}
+        showBack={false}
+        actions={
+          <>
+            <Link to="/admin/provision-volunteer">
+              <Button size="sm" className="gap-1.5">
+                <UserPlus className="w-4 h-4" /> Add Volunteer
+              </Button>
+            </Link>
+            <Link to="/admin/tasks">
+              <Button variant="outline" size="sm" className="gap-1.5">
+                <ClipboardList className="w-4 h-4" /> Assign Tasks
+              </Button>
+            </Link>
+            <Link to="/admin/broadcast">
+              <Button variant="danger" size="sm" className="gap-1.5">
+                <Siren className="w-4 h-4" /> Alert Visitors
+              </Button>
+            </Link>
+            <Link to="/admin/volunteers">
+              <Button variant="outline" size="sm" className="gap-1.5">
+                <Users className="w-4 h-4" /> All Volunteer Records
+              </Button>
+            </Link>
+          </>
+        }
+      />
 
       {activeAlert && (
-        <div className="bg-status-sos border-l-4 border-white text-white p-4 shadow-lg flex items-start gap-4 animate-in fade-in slide-in-from-top-4">
-          <AlertTriangle className="w-6 h-6 shrink-0 mt-0.5 animate-pulse" />
+        <div className="bg-status-sos text-white p-4 rounded-lg shadow-lg flex items-start gap-3">
+          <AlertTriangle className="w-5 h-5 shrink-0 mt-0.5 animate-pulse" />
           <div>
-            <h3 className="font-bold uppercase tracking-wider text-sm mb-1">High Density Alert</h3>
-            <p className="text-sm">
-              {activeAlert.message} (Zone ID: <span className="font-mono">{activeAlert.zoneId}</span>)
+            <h3 className="font-bold uppercase text-sm text-white">High Density Alert</h3>
+            <p className="text-xs mt-0.5">
+              {activeAlert.message} (Zone ID: {activeAlert.zoneId}) • Headcount: {activeAlert.peopleCount}
             </p>
-            <p className="text-xs mt-2 opacity-80 font-mono">HEADCOUNT: {activeAlert.peopleCount} • {new Date(activeAlert.timestamp).toLocaleTimeString()}</p>
           </div>
         </div>
       )}
 
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-        {zones.map((zone) => (
-          <Card key={zone._id} className={cn("border-2 bg-bg-base transition-all duration-300", getDensityStyles(zone.currentDensity))}>
-            <CardHeader className="pb-2 border-b border-black/20">
-              <CardTitle className="text-sm font-bold uppercase tracking-widest flex items-center justify-between">
-                <span>{zone.name}</span>
-                <Map className="w-4 h-4 opacity-50" />
-              </CardTitle>
-            </CardHeader>
-            <CardContent className="p-4 pt-6">
-              <div className="flex justify-between items-end">
-                <div>
-                  <p className="text-[10px] font-mono opacity-60 uppercase mb-1">Status</p>
-                  <p className="text-lg font-bold uppercase tracking-wider">{zone.currentDensity || 'UNKNOWN'}</p>
-                </div>
-                <div className="text-right">
-                  <p className="text-[10px] font-mono opacity-60 uppercase mb-1">Headcount</p>
-                  <p className="text-3xl font-mono tabular-nums leading-none flex items-center justify-end gap-2">
-                    <Users className="w-5 h-5 opacity-50" />
-                    {zone.currentHeadcount || 0}
-                  </p>
-                </div>
-              </div>
-            </CardContent>
-          </Card>
-        ))}
-        {zones.length === 0 && (
-          <div className="col-span-full p-8 text-center border border-dashed border-border-color rounded bg-bg-base/50">
-            <p className="text-text-muted font-mono">NO ZONES DETECTED</p>
-          </div>
-        )}
+      {/* Volunteer & Zone Work KPIs */}
+      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
+        <Card className="bg-bg-panel">
+          <CardContent className="p-4">
+            <p className="text-[11px] font-mono uppercase text-text-muted">Volunteers</p>
+            <p className="text-2xl font-bold text-brand-maroon mt-1 tabular-nums">{summary.totalVolunteers || 0}</p>
+            <p className="text-[11px] text-text-muted">{summary.activeVolunteers || 0} active</p>
+          </CardContent>
+        </Card>
+        <Card className="bg-bg-panel">
+          <CardContent className="p-4">
+            <p className="text-[11px] font-mono uppercase text-text-muted">QR Scans</p>
+            <p className="text-2xl font-bold text-brand-maroon mt-1 tabular-nums">{summary.totalQrScans || 0}</p>
+          </CardContent>
+        </Card>
+        <Card className="bg-bg-panel">
+          <CardContent className="p-4">
+            <p className="text-[11px] font-mono uppercase text-text-muted">Found Reg.</p>
+            <p className="text-2xl font-bold text-brand-saffron mt-1 tabular-nums">{summary.totalFoundRegistered || 0}</p>
+          </CardContent>
+        </Card>
+        <Card className="bg-bg-panel">
+          <CardContent className="p-4">
+            <p className="text-[11px] font-mono uppercase text-text-muted">Cases Solved</p>
+            <p className="text-2xl font-bold text-status-success mt-1 tabular-nums">{summary.totalCasesSolved || 0}</p>
+          </CardContent>
+        </Card>
+        <Card className="bg-bg-panel">
+          <CardContent className="p-4">
+            <p className="text-[11px] font-mono uppercase text-text-muted">SOS Solved</p>
+            <p className="text-2xl font-bold text-brand-teal mt-1 tabular-nums">{summary.totalSosSolved || 0}</p>
+          </CardContent>
+        </Card>
+        <Card className="bg-bg-panel">
+          <CardContent className="p-4">
+            <p className="text-[11px] font-mono uppercase text-text-muted">Open Reports</p>
+            <p className="text-2xl font-bold text-status-sos mt-1 tabular-nums">{summary.openReports || 0}</p>
+          </CardContent>
+        </Card>
       </div>
 
-      <div className="mt-8 border-t border-border-color pt-6">
-        <h2 className="text-lg font-bold mb-4">Operations</h2>
-        <div className="flex flex-wrap gap-4">
-          <Link to="/admin/cases" className="bg-bg-panel border-2 border-accent-gold hover:bg-accent-gold hover:text-white transition-colors px-6 py-4 rounded-md flex items-center gap-3">
-            <AlertTriangle className="w-5 h-5" />
-            <div className="text-left">
-              <p className="font-bold uppercase tracking-widest text-sm">Lost Persons</p>
-              <p className="text-xs opacity-80 font-mono">View Active Cases</p>
-            </div>
+      {/* Volunteers Working Under This Admin */}
+      <Card className="bg-bg-panel">
+        <CardHeader className="border-b border-border-color pb-3 flex flex-row items-center justify-between">
+          <CardTitle className="text-lg flex items-center gap-2">
+            <Users className="w-5 h-5 text-brand-maroon" /> Volunteers Working Under You ({volunteers.length})
+          </CardTitle>
+          <Link to="/admin/volunteers" className="text-xs font-semibold text-brand-maroon hover:underline">
+            View Full Directory →
           </Link>
+        </CardHeader>
+        <CardContent className="p-4">
+          {volunteers.length === 0 ? (
+            <div className="text-center py-6 space-y-2">
+              <p className="text-sm text-text-muted">No volunteers assigned to your zone yet.</p>
+              <Link to="/admin/provision-volunteer">
+                <Button size="sm">Provision First Volunteer</Button>
+              </Link>
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
+              {volunteers.slice(0, 6).map((v) => (
+                <div key={v._id} className="p-3.5 rounded-lg border border-border-color bg-white flex flex-col justify-between gap-3">
+                  <div>
+                    <div className="flex justify-between items-start gap-2">
+                      <div>
+                        <p className="font-bold text-text-primary">{v.name}</p>
+                        <p className="text-xs font-mono text-text-muted">{v.phone}</p>
+                      </div>
+                      <span
+                        className={cn(
+                          'text-[10px] font-mono uppercase px-2 py-0.5 rounded font-semibold',
+                          v.isActive ? 'bg-emerald-100 text-emerald-800' : 'bg-red-100 text-red-800'
+                        )}
+                      >
+                        {v.isActive ? 'Active' : 'Inactive'}
+                      </span>
+                    </div>
+                    <div className="grid grid-cols-3 gap-2 mt-3 text-center bg-bg-base p-2 rounded text-[11px]">
+                      <div>
+                        <span className="text-text-muted block">QR</span>
+                        <strong className="tabular-nums">{v.metrics?.qrScansTotal || 0}</strong>
+                      </div>
+                      <div>
+                        <span className="text-text-muted block">Cases</span>
+                        <strong className="tabular-nums text-status-success">{v.metrics?.casesSolved || 0}</strong>
+                      </div>
+                      <div>
+                        <span className="text-text-muted block">SOS</span>
+                        <strong className="tabular-nums">{v.metrics?.sosSolved || 0}</strong>
+                      </div>
+                    </div>
+                  </div>
+                  <Link to={`/admin/volunteers/${v._id}`}>
+                    <Button variant="outline" size="sm" className="w-full gap-1.5 text-xs">
+                      <Eye className="w-3.5 h-3.5" /> View Work Record
+                    </Button>
+                  </Link>
+                </div>
+              ))}
+            </div>
+          )}
+        </CardContent>
+      </Card>
 
-          <Link to="/admin/sos" className="bg-bg-panel border-2 border-status-sos hover:bg-status-sos hover:text-white transition-colors px-6 py-4 rounded-md flex items-center gap-3">
-            <ShieldAlert className="w-5 h-5" />
-            <div className="text-left">
-              <p className="font-bold uppercase tracking-widest text-sm">SOS Dispatch</p>
-              <p className="text-xs opacity-80 font-mono">Manage Emergencies</p>
-            </div>
-          </Link>
-          <Link to="/navigation" className="bg-bg-panel border-2 border-emerald-500 hover:bg-emerald-500 hover:text-white transition-colors px-6 py-4 rounded-md flex items-center gap-3">
-            <Map className="w-5 h-5" />
-            <div className="text-left">
-              <p className="font-bold uppercase tracking-widest text-sm">Crowd Map</p>
-              <p className="text-xs opacity-80 font-mono">Live Navigation</p>
-            </div>
-          </Link>
+      {/* Live Zone Crowd Telemetry */}
+      <div className="space-y-3">
+        <h2 className="text-lg font-serif font-bold text-brand-maroon">Live Sector Crowd Telemetry</h2>
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+          {zones.map((zone) => (
+            <Card key={zone._id} className={cn('border-2 transition-all', getDensityStyles(zone.currentDensity))}>
+              <CardHeader className="pb-2">
+                <CardTitle className="text-sm font-bold flex items-center justify-between text-text-primary">
+                  <span>{zone.name}</span>
+                  <Map className="w-4 h-4 opacity-60" />
+                </CardTitle>
+              </CardHeader>
+              <CardContent className="pt-2 flex justify-between items-end">
+                <div>
+                  <p className="text-[10px] font-mono uppercase opacity-70">Density</p>
+                  <p className="text-base font-bold uppercase">{zone.currentDensity || 'low'}</p>
+                </div>
+                <div className="text-right">
+                  <p className="text-[10px] font-mono uppercase opacity-70">Headcount</p>
+                  <p className="text-2xl font-mono font-bold tabular-nums">{zone.currentHeadcount || 0}</p>
+                </div>
+              </CardContent>
+            </Card>
+          ))}
+        </div>
+      </div>
 
-          <Link to="/admin/provision-volunteer" className="bg-bg-panel border-2 border-accent-primary hover:bg-accent-primary hover:text-white transition-colors px-6 py-4 rounded-md flex items-center gap-3">
-            <UserPlus className="w-5 h-5" />
-            <div className="text-left">
-              <p className="font-bold uppercase tracking-widest text-sm">Provision Volunteer</p>
-              <p className="text-xs opacity-80 font-mono">Add Responders</p>
-            </div>
+      {/* Quick Operations */}
+      <div className="border-t border-border-color pt-5">
+        <h2 className="text-lg font-serif font-bold text-brand-maroon mb-3">Quick Operations</h2>
+        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
+          <Link to="/admin/cases">
+            <Button variant="outline" className="w-full h-14 justify-start gap-2.5 bg-white">
+              <AlertTriangle className="w-4 h-4 text-accent-gold" />
+              <span className="text-xs font-bold">Lost Cases</span>
+            </Button>
           </Link>
-
-          <Link to="/admin/chat" className="bg-bg-panel border-2 border-brand-maroon hover:bg-brand-maroon hover:text-white transition-colors px-6 py-4 rounded-md flex items-center gap-3">
-            <MessageSquare className="w-5 h-5" />
-            <div className="text-left">
-              <p className="font-bold uppercase tracking-widest text-sm">Zone Comms</p>
-              <p className="text-xs opacity-80 font-mono">Chat with Volunteers</p>
-            </div>
+          <Link to="/volunteer/found-person">
+            <Button variant="outline" className="w-full h-14 justify-start gap-2.5 bg-white">
+              <Camera className="w-4 h-4 text-brand-saffron" />
+              <span className="text-xs font-bold">Report Found</span>
+            </Button>
+          </Link>
+          <Link to="/admin/sos">
+            <Button variant="outline" className="w-full h-14 justify-start gap-2.5 bg-white">
+              <ShieldAlert className="w-4 h-4 text-status-sos" />
+              <span className="text-xs font-bold">SOS Dispatch</span>
+            </Button>
+          </Link>
+          <Link to="/admin/chat">
+            <Button variant="outline" className="w-full h-14 justify-start gap-2.5 bg-white">
+              <MessageSquare className="w-4 h-4 text-brand-maroon" />
+              <span className="text-xs font-bold">Zone Comms</span>
+            </Button>
+          </Link>
+          <Link to="/navigation">
+            <Button variant="outline" className="w-full h-14 justify-start gap-2.5 bg-white">
+              <Map className="w-4 h-4 text-brand-teal" />
+              <span className="text-xs font-bold">Crowd Map</span>
+            </Button>
           </Link>
         </div>
       </div>

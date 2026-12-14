@@ -29,6 +29,10 @@ const addFamilyMemberSchema = z.object({
     .trim()
     .min(4, 'Passphrase must be at least 4 characters')
     .max(100),
+  gender: z.enum(['male', 'female', 'other']).optional(),
+  guardianName: z.string().trim().max(100).optional(),
+  medicalNotes: z.string().trim().max(500).optional(),
+  consentGiven: z.union([z.boolean(), z.string()]).optional(),
 });
 
 module.exports = {

@@ -17,6 +17,8 @@ const { connectDB, registerShutdownHandlers } = require('./config/db');
 const errorHandler = require('./middleware/errorHandler');
 const { initSockets } = require('./sockets');
 const { startExpiryWorker } = require('./services/expiryWorker');
+const { startMatchingWorker } = require('./modules/lostPerson/workers/matchingWorker');
+const { startNotificationWorker } = require('./modules/lostPerson/workers/notificationOutboxWorker');
 
 // Routes
 const authRoutes = require('./routes/auth.routes');
@@ -31,6 +33,7 @@ const sosRoutes = require('./routes/sos.routes');
 const volunteerRoutes = require('./routes/volunteer.routes');
 const analyticsRoutes = require('./routes/analytics.routes');
 const photoRoutes = require('./routes/photo.routes');
+const visitorGuideRoutes = require('./routes/visitorGuide.routes');
 const lostPersonModuleRoutes = require('./modules/lostPerson/routes');
 const { correlationIdMiddleware } = require('./common/middleware/correlationId');
 const path = require('path');
@@ -43,8 +46,12 @@ const PORT = parseInt(process.env.PORT, 10) || 5000;
 // Correlation ID context propagation
 app.use(correlationIdMiddleware);
 
-// Security headers
-app.use(helmet());
+// Security headers (allow cross-origin photo streaming for frontend client)
+app.use(
+  helmet({
+    crossOriginResourcePolicy: { policy: 'cross-origin' },
+  })
+);
 
 // CORS (permissive in dev — lock down in production)
 app.use(cors());
@@ -86,6 +93,7 @@ app.use('/api', lostPersonModuleRoutes);
 app.use('/api/sos', sosRoutes);
 app.use('/api/volunteers', volunteerRoutes);
 app.use('/api/analytics', analyticsRoutes);
+app.use('/api/visitor-guide', visitorGuideRoutes);
 
 // 404 handler — must be after all routes, before error handler
 app.use((req, res) => {
@@ -115,6 +123,8 @@ async function start() {
   const httpServer = http.createServer(app);
   const io = initSockets(httpServer);
   startExpiryWorker(io);
+  startMatchingWorker();
+  startNotificationWorker();
   
   const server = httpServer.listen(PORT, () => {
     logger.info(`Server listening on port ${PORT}`, { port: PORT });

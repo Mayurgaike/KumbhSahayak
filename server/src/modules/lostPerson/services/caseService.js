@@ -3,7 +3,7 @@
  * Business logic for lost person reporting, querying, and case cancellation.
  */
 
-const { LostPersonCase, FamilyMember, Photo } = require('../../../models');
+const { LostPersonCase, FamilyMember, Photo, MatchCandidate, FoundPerson } = require('../../../models');
 const {
   CASE_STATUS,
   ACTIVE_CASE_STATUSES,
@@ -11,9 +11,12 @@ const {
   ERROR_CODES,
   ROLES,
   SOCKET_EVENTS,
+  MATCH_STATUS,
+  CUSTODY_ACTION,
 } = require('../../../constants/lostPersonConstants');
 const { transition } = require('../stateMachine/caseStateMachine');
 const { enqueueJob } = require('./matchingJobService');
+const { recordCustodyAction } = require('./custodyService');
 const { createPhotoRecord } = require('../../../services/photo.service');
 const config = require('../../../common/config/appConfig');
 const AppError = require('../../../common/errors/AppError');
@@ -201,7 +204,9 @@ async function listCases(filter = {}, pagination = {}, user) {
 
   const [cases, total] = await Promise.all([
     LostPersonCase.find(query)
-      .populate('familyMemberId', 'name age gender')
+      .populate('familyMemberId', 'name age gender guardianContact photoUrl photoId')
+      .populate('photoId', '_id filename')
+      .populate('matchedZone', 'name code')
       .sort({ createdAt: -1 })
       .skip(skip)
       .limit(limit),
@@ -259,11 +264,71 @@ async function markFamilyInformed(caseId, actor) {
   return caseDoc;
 }
 
+/**
+ * Marks an active lost person case as found and reunited through legal state transitions.
+ *
+ * @param {string|import('mongoose').Types.ObjectId} caseId
+ * @param {string} reason
+ * @param {object} actor - { id, role }
+ * @returns {Promise<import('mongoose').Document>}
+ */
+async function resolveCaseFound(caseId, reason, actor) {
+  const caseDoc = await LostPersonCase.findById(caseId);
+  if (!caseDoc) {
+    throw AppError.notFound('Lost person case not found');
+  }
+
+  if (caseDoc.status === CASE_STATUS.REUNITED || caseDoc.status === CASE_STATUS.CANCELLED) {
+    throw AppError.badRequest(`Case is already closed with status "${caseDoc.status}"`, ERROR_CODES.INVALID_TRANSITION);
+  }
+
+  const note = reason || 'Confirmed found and reunited by field volunteer/officer';
+
+  if (caseDoc.status === CASE_STATUS.REPORTED) {
+    await transition(caseDoc, CASE_STATUS.SEARCHING, actor, note);
+  }
+  if (caseDoc.status === CASE_STATUS.SEARCHING || caseDoc.status === CASE_STATUS.ESCALATED) {
+    await transition(caseDoc, CASE_STATUS.MATCH_PENDING_REVIEW, actor, note);
+  }
+  if (caseDoc.status === CASE_STATUS.MATCH_PENDING_REVIEW) {
+    await transition(caseDoc, CASE_STATUS.MATCH_CONFIRMED, actor, note);
+  }
+  if (caseDoc.status === CASE_STATUS.MATCH_CONFIRMED) {
+    await transition(caseDoc, CASE_STATUS.FAMILY_INFORMED, actor, note);
+  }
+
+  caseDoc.reunitedAt = new Date();
+  await transition(caseDoc, CASE_STATUS.REUNITED, actor, note);
+
+  const confirmedMatch = await MatchCandidate.findOne({
+    caseId: caseDoc._id,
+    status: MATCH_STATUS.CONFIRMED,
+  });
+
+  if (confirmedMatch?.foundPersonId) {
+    await FoundPerson.findByIdAndUpdate(confirmedMatch.foundPersonId, {
+      status: 'handed_over',
+    });
+
+    await recordCustodyAction({
+      caseId: caseDoc._id,
+      foundPersonId: confirmedMatch.foundPersonId,
+      handlerId: actor.id,
+      custodyLocation: 'Help Desk / Field Reunion',
+      action: CUSTODY_ACTION.REUNION,
+      notes: note,
+    });
+  }
+
+  return caseDoc;
+}
+
 module.exports = {
   createCase,
   getCaseById,
   listCases,
   cancelCase,
   markFamilyInformed,
+  resolveCaseFound,
 };
 

@@ -4,7 +4,10 @@ import api from '../../lib/api';
 import useAuthStore from '../../store/useAuthStore';
 import { Card, CardHeader, CardTitle, CardContent } from '../../components/ui/Card';
 import { Button } from '../../components/ui/Button';
+import PageHeader from '../../components/common/PageHeader';
+import { getRoleHomePath } from '../../components/layout/SidebarLayout';
 import { Input } from '../../components/ui/Input';
+import { showAlert } from '../../store/useModalStore';
 import {
   Camera,
   Upload,
@@ -14,16 +17,13 @@ import {
   CheckCircle2,
   Phone,
   MapPin,
-  ArrowLeft,
   Loader2,
   RotateCcw,
-  ShieldCheck,
   Check,
   X,
-  ExternalLink,
-  Users
+  KeyRound,
 } from 'lucide-react';
-import { cn } from '../../lib/utils';
+import { cn, getPhotoUrl } from '../../lib/utils';
 
 export default function ReportFoundPerson() {
   const { user, token } = useAuthStore();
@@ -38,7 +38,7 @@ export default function ReportFoundPerson() {
   const [currentCustodyPoint, setCurrentCustodyPoint] = useState('');
   const [locationDescription, setLocationDescription] = useState('');
   const [description, setDescription] = useState('');
-  
+
   // App states
   const [zones, setZones] = useState([]);
   const [submitting, setSubmitting] = useState(false);
@@ -53,7 +53,12 @@ export default function ReportFoundPerson() {
   const [confirmedMatch, setConfirmedMatch] = useState(null);
   const [activeSearchFilter, setActiveSearchFilter] = useState('');
 
-  // Load Zones for Sector selection
+  // Inline Handover OTP completion states
+  const [otpInput, setOtpInput] = useState('');
+  const [otpVerifying, setOtpVerifying] = useState(false);
+  const [otpError, setOtpError] = useState(null);
+  const [reunionDone, setReunionDone] = useState(false);
+
   useEffect(() => {
     const fetchZones = async () => {
       try {
@@ -61,8 +66,7 @@ export default function ReportFoundPerson() {
         const zoneList = res.data?.zones || [];
         setZones(zoneList);
         if (zoneList.length > 0) {
-          // Default to user's assigned zone if present, else first zone
-          const userZone = zoneList.find(z => z._id === user?.zoneId);
+          const userZone = zoneList.find((z) => z._id === user?.zoneId);
           setCurrentCustodyPoint(userZone ? userZone._id : zoneList[0]._id);
         }
       } catch (err) {
@@ -94,17 +98,20 @@ export default function ReportFoundPerson() {
     setCandidates([]);
     setActiveCases([]);
     setConfirmedMatch(null);
+    setOtpInput('');
+    setOtpError(null);
+    setReunionDone(false);
     setError(null);
   };
 
   const handleSubmit = async (e) => {
     e.preventDefault();
     if (!description || description.trim().length < 3) {
-      setError('Please provide a brief description of the found individual (e.g. clothing, condition).');
+      setError('Please provide a brief description of the found person.');
       return;
     }
     if (!currentCustodyPoint) {
-      setError('Please select the current custody sector or help booth.');
+      setError('Please select the current sector or help booth.');
       return;
     }
 
@@ -113,17 +120,13 @@ export default function ReportFoundPerson() {
 
     try {
       const formData = new FormData();
-      if (photo) {
-        formData.append('photo', photo);
-      }
-      if (estimatedAge) {
-        formData.append('estimatedAge', estimatedAge);
-      }
+      if (photo) formData.append('photo', photo);
+      if (estimatedAge) formData.append('estimatedAge', estimatedAge);
       formData.append('gender', gender);
       formData.append('currentCustodyPoint', currentCustodyPoint);
-      formData.append('description', description);
-      if (locationDescription) {
-        formData.append('locationDescription', locationDescription);
+      formData.append('description', description.trim());
+      if (locationDescription.trim()) {
+        formData.append('locationDescription', locationDescription.trim());
       }
 
       const res = await api.post('/api/found-persons', formData, {
@@ -134,17 +137,14 @@ export default function ReportFoundPerson() {
       setFoundRecord(data);
       setCandidates(data.candidates || []);
 
-      // Also fetch open active cases for volunteer manual comparison fallback
       try {
         const activeRes = await api.get('/api/lost-person-cases?status=active');
         const openCases = activeRes.data?.cases || activeRes.data?.data || (Array.isArray(activeRes.data) ? activeRes.data : []);
-        setActiveCases(openCases);
-      } catch (activeErr) {
-        console.warn('Could not load active cases fallback', activeErr);
+        setActiveCases(Array.isArray(openCases) ? openCases : []);
+      } catch {
+        setActiveCases([]);
       }
-
     } catch (err) {
-      console.error('Registration failed', err);
       setError(err.response?.data?.error?.message || 'Failed to register found person.');
     } finally {
       setSubmitting(false);
@@ -155,13 +155,16 @@ export default function ReportFoundPerson() {
     setActionLoading(candidateId);
     try {
       const res = await api.post(`/api/matches/${candidateId}/confirm`, {
-        notes: `Confirmed by field volunteer ${user?.name || user?.id} at scene`
+        notes: `Confirmed by volunteer ${user?.name || user?.id} at scene`,
       });
       setConfirmedMatch(res.data?.data || res.data);
-      // Update local candidate status
-      setCandidates(prev => prev.map(c => c._id === candidateId ? { ...c, status: 'confirmed' } : c));
+      setCandidates((prev) => prev.map((c) => (c._id === candidateId ? { ...c, status: 'confirmed' } : c)));
     } catch (err) {
-      alert(err.response?.data?.error?.message || 'Failed to confirm match.');
+      await showAlert({
+        title: 'Action Failed',
+        message: err.response?.data?.error?.message || 'Failed to confirm match.',
+        variant: 'danger',
+      });
     } finally {
       setActionLoading(null);
     }
@@ -171,17 +174,41 @@ export default function ReportFoundPerson() {
     setActionLoading(candidateId);
     try {
       await api.post(`/api/matches/${candidateId}/reject`, {
-        rejectionReason: 'Visual inspection did not match person found.'
+        rejectionReason: 'Visual inspection did not match person found.',
       });
-      setCandidates(prev => prev.filter(c => c._id !== candidateId));
+      setCandidates((prev) => prev.filter((c) => c._id !== candidateId));
     } catch (err) {
-      alert(err.response?.data?.error?.message || 'Failed to reject match.');
+      await showAlert({
+        title: 'Action Failed',
+        message: err.response?.data?.error?.message || 'Failed to reject match.',
+        variant: 'danger',
+      });
     } finally {
       setActionLoading(null);
     }
   };
 
-  const filteredActiveCases = activeCases.filter(c => {
+  const handleVerifyReunionOtp = async (e) => {
+    e.preventDefault();
+    const caseId = confirmedMatch?.caseDoc?._id;
+    if (!caseId) return;
+
+    setOtpVerifying(true);
+    setOtpError(null);
+    try {
+      await api.post(`/api/lost-person-cases/${caseId}/verify-handover`, {
+        otp: otpInput.trim(),
+        notes: `Reunion verified by volunteer ${user?.name || user?.id}`,
+      });
+      setReunionDone(true);
+    } catch (err) {
+      setOtpError(err.response?.data?.error?.message || 'Invalid OTP.');
+    } finally {
+      setOtpVerifying(false);
+    }
+  };
+
+  const filteredActiveCases = activeCases.filter((c) => {
     if (!activeSearchFilter) return true;
     const term = activeSearchFilter.toLowerCase();
     const name = (c.name || c.familyMemberId?.name || '').toLowerCase();
@@ -191,211 +218,122 @@ export default function ReportFoundPerson() {
   });
 
   return (
-    <div className="space-y-6 max-w-5xl mx-auto pb-16">
-      {/* Top Header */}
-      <div className="flex items-center gap-4 border-b border-border-color pb-4">
-        <Link to="/volunteer">
-          <Button variant="ghost" size="icon" className="shrink-0 text-text-muted hover:text-text-primary">
-            <ArrowLeft className="w-5 h-5" />
-          </Button>
-        </Link>
-        <div>
-          <h1 className="text-2xl font-serif text-brand-maroon tracking-tight">Report Found Person</h1>
-          <p className="text-sm text-text-muted mt-0.5">
-            Capture a photo to immediately match against all active missing complaints in the Mela network.
-          </p>
-        </div>
-      </div>
+    <div className="space-y-6 max-w-4xl mx-auto pb-16">
+      <PageHeader
+        title="Report Found Person"
+        subtitle="Capture a photo and compare against open missing reports."
+        backTo={getRoleHomePath(user?.role)}
+      />
 
       {error && (
-        <div className="p-4 rounded-lg bg-status-sos/10 border border-status-sos/30 text-status-sos text-sm flex items-center gap-3">
-          <AlertTriangle className="w-5 h-5 shrink-0" />
+        <div className="p-3 rounded-md bg-status-sos/10 border border-status-sos/30 text-status-sos text-sm flex items-center gap-2">
+          <AlertTriangle className="w-4 h-4 shrink-0" />
           <span>{error}</span>
         </div>
       )}
 
-      {/* VIEW 1: REGISTRATION & PHOTO CAPTURE FORM (if not yet submitted) */}
       {!foundRecord ? (
-        <form onSubmit={handleSubmit} className="space-y-6">
-          <Card className="bg-bg-panel border-border-color shadow-sm overflow-hidden">
-            <CardHeader className="bg-amber-50/70 border-b border-amber-200/50 pb-3">
-              <CardTitle className="text-base text-amber-900 flex items-center gap-2">
-                <Camera className="w-5 h-5 text-amber-700" />
-                Step 1: Capture or Upload Photo
+        <form onSubmit={handleSubmit} className="space-y-4">
+          <Card className="bg-bg-panel border-border-color">
+            <CardHeader className="pb-3 border-b border-border-color">
+              <CardTitle className="text-base flex items-center gap-2">
+                <Camera className="w-4 h-4 text-brand-maroon" /> Photo (Camera or Gallery)
               </CardTitle>
             </CardHeader>
-            <CardContent className="p-6 space-y-4">
-              <div className="flex flex-col sm:flex-row items-center gap-6">
-                <div className="w-40 h-44 border-2 border-dashed border-border-color rounded-xl bg-gray-50 flex flex-col items-center justify-center overflow-hidden shrink-0 relative group">
-                  {photoPreview ? (
+            <CardContent className="p-5 flex flex-col sm:flex-row items-center gap-5">
+              <div className="w-32 h-36 border border-dashed border-border-color rounded-lg bg-gray-50 flex items-center justify-center overflow-hidden shrink-0 relative">
+                {photoPreview ? (
+                  <>
                     <img src={photoPreview} alt="Found Person" className="w-full h-full object-cover" />
-                  ) : (
-                    <div className="text-center p-3 text-text-muted">
-                      <Camera className="w-8 h-8 mx-auto mb-1 opacity-50" />
-                      <span className="text-[11px] font-bold uppercase tracking-wider block">No Photo</span>
-                      <span className="text-[10px] text-gray-400">Required for visual match</span>
-                    </div>
-                  )}
-                  {photoPreview && (
                     <button
                       type="button"
                       onClick={() => { setPhoto(null); setPhotoPreview(null); }}
-                      className="absolute top-2 right-2 bg-black/60 text-white rounded-full p-1 hover:bg-black"
+                      className="absolute top-1.5 right-1.5 bg-black/60 text-white rounded-full p-1"
                     >
-                      <X className="w-4 h-4" />
+                      <X className="w-3.5 h-3.5" />
                     </button>
-                  )}
-                </div>
+                  </>
+                ) : (
+                  <span className="text-xs text-text-muted text-center px-2">No photo</span>
+                )}
+              </div>
 
-                <div className="space-y-3 flex-1 w-full text-center sm:text-left">
-                  <p className="text-sm font-semibold text-text-primary">
-                    Take a clear front-facing picture of the lost person
-                  </p>
-                  <p className="text-xs text-text-muted leading-relaxed">
-                    The photo is evaluated against guardian reports and reference photos in real time. EXIF location metadata is automatically scrubbed for security.
-                  </p>
-
-                  {/* Hidden Inputs */}
-                  <input
-                    type="file"
-                    accept="image/*"
-                    capture="environment"
-                    ref={cameraInputRef}
-                    onChange={handlePhotoSelect}
-                    className="hidden"
-                  />
-                  <input
-                    type="file"
-                    accept="image/*"
-                    ref={fileInputRef}
-                    onChange={handlePhotoSelect}
-                    className="hidden"
-                  />
-
-                  <div className="flex flex-wrap gap-2 pt-1 justify-center sm:justify-start">
-                    <Button
-                      type="button"
-                      onClick={() => cameraInputRef.current?.click()}
-                      className="bg-brand-maroon hover:bg-red-900 text-white text-xs font-bold gap-1.5"
-                    >
-                      <Camera className="w-4 h-4" /> Open Camera
-                    </Button>
-                    <Button
-                      type="button"
-                      variant="outline"
-                      onClick={() => fileInputRef.current?.click()}
-                      className="text-xs font-bold gap-1.5"
-                    >
-                      <Upload className="w-4 h-4" /> Upload from Gallery
-                    </Button>
-                  </div>
+              <div className="space-y-3 flex-1 text-center sm:text-left">
+                <p className="text-xs text-text-muted">
+                  Take a clear front-facing photo to help compare against reported missing persons.
+                </p>
+                <input type="file" accept="image/*" capture="environment" ref={cameraInputRef} onChange={handlePhotoSelect} className="hidden" />
+                <input type="file" accept="image/*" ref={fileInputRef} onChange={handlePhotoSelect} className="hidden" />
+                <div className="flex flex-wrap gap-2 justify-center sm:justify-start">
+                  <Button type="button" onClick={() => cameraInputRef.current?.click()} className="bg-brand-maroon hover:bg-red-900 text-white text-xs gap-1.5">
+                    <Camera className="w-4 h-4" /> Open Camera
+                  </Button>
+                  <Button type="button" variant="outline" onClick={() => fileInputRef.current?.click()} className="text-xs gap-1.5">
+                    <Upload className="w-4 h-4" /> Upload Photo
+                  </Button>
                 </div>
               </div>
             </CardContent>
           </Card>
 
-          <Card className="bg-bg-panel border-border-color shadow-sm">
-            <CardHeader className="bg-gray-50 border-b border-border-color pb-3">
-              <CardTitle className="text-base text-text-primary flex items-center gap-2">
-                <UserCheck className="w-5 h-5 text-brand-maroon" />
-                Step 2: Person & Location Details
+          <Card className="bg-bg-panel border-border-color">
+            <CardHeader className="pb-3 border-b border-border-color">
+              <CardTitle className="text-base flex items-center gap-2">
+                <UserCheck className="w-4 h-4 text-brand-maroon" /> Basic Details & Sector
               </CardTitle>
             </CardHeader>
-            <CardContent className="p-6 space-y-5">
+            <CardContent className="p-5 space-y-4">
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                {/* Estimated Age */}
                 <div className="space-y-1.5">
-                  <label className="text-xs font-bold text-text-primary uppercase tracking-wider">
-                    Estimated Age *
-                  </label>
+                  <label className="text-xs font-semibold uppercase text-text-primary">Estimated Age</label>
                   <Input
                     type="number"
                     min="0"
                     max="110"
-                    placeholder="e.g. 6"
+                    placeholder="e.g. 8"
                     value={estimatedAge}
                     onChange={(e) => setEstimatedAge(e.target.value)}
                     className="bg-white"
                   />
-                  <div className="flex flex-wrap gap-1.5 pt-1">
-                    <span className="text-[10px] text-text-muted self-center">Quick pick:</span>
-                    {[4, 7, 12, 16, 25, 45, 65].map(a => (
-                      <button
-                        key={a}
-                        type="button"
-                        onClick={() => setEstimatedAge(String(a))}
-                        className={cn(
-                          "px-2 py-0.5 rounded text-[10px] font-bold border transition-colors",
-                          estimatedAge === String(a)
-                            ? "bg-brand-maroon text-white border-brand-maroon"
-                            : "bg-gray-100 text-gray-700 hover:bg-gray-200 border-gray-200"
-                        )}
-                      >
-                        {a} yrs
-                      </button>
-                    ))}
-                  </div>
                 </div>
 
-                {/* Gender */}
                 <div className="space-y-1.5">
-                  <label className="text-xs font-bold text-text-primary uppercase tracking-wider">
-                    Gender *
-                  </label>
-                  <div className="grid grid-cols-3 gap-2">
-                    {['male', 'female', 'other'].map((g) => (
-                      <button
-                        key={g}
-                        type="button"
-                        onClick={() => setGender(g)}
-                        className={cn(
-                          "py-2 rounded-md font-bold text-xs uppercase tracking-wider border transition-colors",
-                          gender === g
-                            ? "bg-brand-maroon text-white border-brand-maroon shadow-sm"
-                            : "bg-white text-text-primary border-border-color hover:bg-gray-50"
-                        )}
-                      >
-                        {g}
-                      </button>
-                    ))}
-                  </div>
+                  <label className="text-xs font-semibold uppercase text-text-primary">Gender *</label>
+                  <select
+                    value={gender}
+                    onChange={(e) => setGender(e.target.value)}
+                    className="w-full h-10 px-3 bg-white border border-border-color rounded-md text-sm"
+                  >
+                    <option value="male">Male</option>
+                    <option value="female">Female</option>
+                    <option value="other">Other</option>
+                  </select>
                 </div>
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                {/* Sector / Custody Point */}
                 <div className="space-y-1.5">
-                  <label className="text-xs font-bold text-text-primary uppercase tracking-wider flex items-center gap-1">
-                    <MapPin className="w-3.5 h-3.5 text-accent-gold" />
-                    Current Custody Sector / Booth *
-                  </label>
+                  <label className="text-xs font-semibold uppercase text-text-primary">Current Sector / Booth *</label>
                   {loadingZones ? (
-                    <div className="flex items-center gap-2 text-xs text-text-muted py-2">
-                      <Loader2 className="w-4 h-4 animate-spin" /> Loading sectors...
-                    </div>
+                    <p className="text-xs text-text-muted py-2">Loading sectors...</p>
                   ) : (
                     <select
                       value={currentCustodyPoint}
                       onChange={(e) => setCurrentCustodyPoint(e.target.value)}
-                      className="w-full px-3 py-2 bg-white border border-border-color rounded-md text-sm text-text-primary focus:outline-none focus:ring-1 focus:ring-brand-maroon"
+                      className="w-full h-10 px-3 bg-white border border-border-color rounded-md text-sm"
                     >
                       {zones.map((z) => (
-                        <option key={z._id} value={z._id}>
-                          {z.name} ({z.code || 'Sector'})
-                        </option>
+                        <option key={z._id} value={z._id}>{z.name}</option>
                       ))}
                     </select>
                   )}
                 </div>
 
-                {/* Specific Location Description */}
                 <div className="space-y-1.5">
-                  <label className="text-xs font-bold text-text-primary uppercase tracking-wider">
-                    Specific Booth / Checkpoint Details
-                  </label>
+                  <label className="text-xs font-semibold uppercase text-text-primary">Help Desk / Gate (Optional)</label>
                   <Input
                     type="text"
-                    placeholder="e.g. Ramkund Help Desk #3, Gate B"
+                    placeholder="e.g. Ramkund Booth 2"
                     value={locationDescription}
                     onChange={(e) => setLocationDescription(e.target.value)}
                     className="bg-white"
@@ -403,279 +341,205 @@ export default function ReportFoundPerson() {
                 </div>
               </div>
 
-              {/* Physical / Clothing Description */}
               <div className="space-y-1.5">
-                <label className="text-xs font-bold text-text-primary uppercase tracking-wider">
-                  Clothing & Physical Description *
-                </label>
+                <label className="text-xs font-semibold uppercase text-text-primary">Clothing & Notes *</label>
                 <textarea
-                  rows="3"
-                  placeholder="e.g. Wearing yellow kurta, blue sneakers, carries small red backpack, speaks Marathi..."
+                  rows="2"
+                  placeholder="e.g. Yellow shirt, blue shorts, speaks Hindi"
                   value={description}
                   onChange={(e) => setDescription(e.target.value)}
-                  className="w-full px-3 py-2 bg-white border border-border-color rounded-md text-sm text-text-primary focus:outline-none focus:ring-1 focus:ring-brand-maroon resize-none"
+                  className="w-full px-3 py-2 bg-white border border-border-color rounded-md text-sm resize-none"
                 />
               </div>
 
               <Button
                 type="submit"
                 disabled={submitting}
-                className="w-full bg-brand-maroon hover:bg-red-900 text-white font-bold py-6 text-base tracking-wide uppercase flex items-center justify-center gap-2 shadow-sm"
+                className="w-full bg-brand-maroon hover:bg-red-900 text-white font-bold py-5 text-sm uppercase gap-2"
               >
                 {submitting ? (
-                  <>
-                    <Loader2 className="w-5 h-5 animate-spin" />
-                    Registering & Comparing Against Complaints...
-                  </>
+                  <><Loader2 className="w-4 h-4 animate-spin" /> Matching Complaints...</>
                 ) : (
-                  <>
-                    <Search className="w-5 h-5" />
-                    Register & Find Matching Complaints
-                  </>
+                  <><Search className="w-4 h-4" /> Register & Compare Missing Reports</>
                 )}
               </Button>
             </CardContent>
           </Card>
         </form>
       ) : (
-        /* VIEW 2: INSTANT MATCHING RESULTS VIEW */
         <div className="space-y-6">
-          {/* Found Person Summary Card */}
-          <Card className="bg-amber-50/80 border border-amber-300 shadow-sm">
-            <CardContent className="p-4 flex flex-col sm:flex-row items-center justify-between gap-4">
-              <div className="flex items-center gap-4">
-                <div className="w-16 h-16 rounded-lg overflow-hidden bg-white border border-amber-300 shrink-0">
-                  {foundRecord.photoUrl ? (
+          {/* Registered Summary */}
+          <Card className="bg-amber-50/70 border-amber-300">
+            <CardContent className="p-4 flex items-center justify-between gap-4">
+              <div className="flex items-center gap-3">
+                <div className="w-14 h-14 rounded bg-white border border-amber-300 overflow-hidden shrink-0">
+                  {foundRecord.photoUrl || photoPreview ? (
                     <img
-                      src={`${foundRecord.photoUrl}?token=${token}`}
+                      src={getPhotoUrl(foundRecord.photoUrl, token) || photoPreview}
                       alt="Found Person"
                       className="w-full h-full object-cover"
                     />
-                  ) : photoPreview ? (
-                    <img src={photoPreview} alt="Found Person" className="w-full h-full object-cover" />
                   ) : (
-                    <div className="w-full h-full flex items-center justify-center text-xs text-text-muted">
-                      No Photo
-                    </div>
+                    <div className="w-full h-full flex items-center justify-center text-[10px] text-text-muted">No Photo</div>
                   )}
                 </div>
                 <div>
-                  <div className="flex items-center gap-2">
-                    <span className="px-2 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider bg-amber-200 text-amber-900">
-                      Found Person Registered
-                    </span>
-                    <span className="font-mono text-xs text-text-muted">ID: {foundRecord._id?.slice(-6)}</span>
-                  </div>
-                  <p className="text-sm font-bold text-text-primary mt-1">
+                  <p className="text-xs font-bold uppercase text-amber-900">Found Person Registered</p>
+                  <p className="text-sm font-semibold text-text-primary">
                     Age ~{foundRecord.estimatedAge || 'N/A'} • {foundRecord.gender}
                   </p>
-                  <p className="text-xs text-text-muted line-clamp-1">
-                    {foundRecord.description}
-                  </p>
+                  <p className="text-xs text-text-muted">{foundRecord.description}</p>
                 </div>
               </div>
-
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={handleResetForm}
-                className="shrink-0 gap-1.5 text-xs font-bold border-amber-300 text-amber-900 hover:bg-amber-100"
-              >
-                <RotateCcw className="w-3.5 h-3.5" /> Report Another Person
+              <Button variant="outline" size="sm" onClick={handleResetForm} className="text-xs gap-1 shrink-0">
+                <RotateCcw className="w-3.5 h-3.5" /> New Entry
               </Button>
             </CardContent>
           </Card>
 
-          {/* Handover Confirmed Alert if just confirmed */}
+          {/* Match Confirmed & Inline OTP Reunion */}
           {confirmedMatch && (
-            <div className="p-5 rounded-xl bg-purple-50 border-2 border-purple-300 text-purple-950 space-y-2">
-              <div className="flex items-center gap-2 text-base font-bold text-purple-900">
-                <CheckCircle2 className="w-6 h-6 text-purple-600" />
-                Identity Match Confirmed!
-              </div>
-              <p className="text-xs text-purple-800">
-                The missing case has been transitioned to <strong>MATCH_CONFIRMED</strong>. A 6-digit Handover OTP has been generated for the guardian.
-              </p>
-              <div className="pt-2 flex flex-wrap gap-2">
-                <Link to="/volunteer/cases">
-                  <Button className="bg-purple-700 hover:bg-purple-800 text-white font-bold text-xs gap-1.5">
-                    <ShieldCheck className="w-4 h-4" /> View in Cases Incident Board
-                  </Button>
-                </Link>
-                <Link to="/volunteer/verify-passphrase">
-                  <Button variant="outline" className="border-purple-300 text-purple-900 hover:bg-purple-100 text-xs font-bold">
-                    Verify Handover OTP
-                  </Button>
-                </Link>
-              </div>
+            <div className="p-4 rounded-lg bg-purple-50 border border-purple-300 space-y-3">
+              {reunionDone ? (
+                <div className="flex items-center gap-2 text-emerald-800 font-bold text-sm">
+                  <CheckCircle2 className="w-5 h-5 text-emerald-600" />
+                  Reunion Complete! Case has been marked REUNITED.
+                </div>
+              ) : (
+                <>
+                  <div className="flex items-center gap-2 text-purple-900 font-bold text-sm">
+                    <CheckCircle2 className="w-5 h-5 text-purple-600" />
+                    Match Confirmed! Handover OTP sent to guardian.
+                  </div>
+                  {confirmedMatch.plainOtp && (
+                    <p className="text-xs bg-white p-2 rounded border border-purple-200 text-purple-900">
+                      Guardian Handover OTP (for testing/booth verification):{' '}
+                      <strong className="font-mono text-sm">{confirmedMatch.plainOtp}</strong>
+                    </p>
+                  )}
+                  <form onSubmit={handleVerifyReunionOtp} className="flex flex-col sm:flex-row gap-2">
+                    <Input
+                      type="text"
+                      maxLength={6}
+                      placeholder="Enter 6-digit OTP from guardian"
+                      value={otpInput}
+                      onChange={(e) => setOtpInput(e.target.value)}
+                      className="bg-white text-xs font-mono"
+                      required
+                    />
+                    <Button
+                      type="submit"
+                      disabled={otpVerifying}
+                      className="bg-purple-700 hover:bg-purple-800 text-white text-xs font-bold gap-1 shrink-0"
+                    >
+                      <KeyRound className="w-3.5 h-3.5" />
+                      {otpVerifying ? 'Verifying...' : 'Complete Reunion'}
+                    </Button>
+                  </form>
+                  {otpError && <p className="text-xs text-status-sos">{otpError}</p>}
+                </>
+              )}
             </div>
           )}
 
-          {/* SECTION A: CANDIDATE MATCHES */}
-          <div className="space-y-4">
-            <div className="flex items-center justify-between border-b border-border-color pb-2">
-              <h2 className="text-lg font-bold text-text-primary flex items-center gap-2">
-                <UserCheck className="w-5 h-5 text-brand-maroon" />
-                Matched Missing Complaints ({candidates.length})
-              </h2>
-              <span className="text-xs font-mono text-text-muted">
-                RANKED BY SECTOR & DEMOGRAPHIC SCORE
-              </span>
-            </div>
+          {/* Candidate Matches */}
+          <div className="space-y-3">
+            <h2 className="text-lg font-bold text-text-primary">
+              Matched Missing Complaints ({candidates.length})
+            </h2>
 
             {candidates.length === 0 ? (
-              <div className="text-center py-8 bg-gray-50 border border-dashed border-gray-200 rounded-xl p-6">
-                <Search className="w-8 h-8 mx-auto text-gray-400 mb-2" />
-                <h3 className="font-bold text-text-primary text-sm">No High-Confidence Automated Matches</h3>
-                <p className="text-xs text-text-muted max-w-md mx-auto mt-1">
-                  No open complaints immediately matched all criteria above the threshold. You can manually inspect active missing complaints below.
-                </p>
+              <div className="p-6 text-center bg-gray-50 rounded-lg border border-dashed border-gray-200 text-xs text-text-muted">
+                No automatic matches found above the threshold. Browse all open complaints below.
               </div>
             ) : (
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 {candidates.map((cand) => {
                   const lostCase = cand.caseId || {};
-                  const isHigh = cand.confidenceScore >= 70;
                   const isConfirmed = cand.status === 'confirmed';
-                  const candidatePhoto = lostCase.photoId 
-                    ? `/api/photos/${lostCase.photoId._id || lostCase.photoId}?token=${token}`
-                    : (lostCase.referenceImage || lostCase.familyMemberId?.photoUrl);
+                  const rawRefPhoto =
+                    (lostCase.photoId ? `/api/photos/${lostCase.photoId._id || lostCase.photoId}` : null) ||
+                    lostCase.referenceImage ||
+                    lostCase.familyMemberId?.photoUrl;
+                  const candidatePhoto = getPhotoUrl(rawRefPhoto, token);
 
                   return (
-                    <Card
-                      key={cand._id}
-                      className={cn(
-                        "overflow-hidden border-2 transition-all bg-white",
-                        isConfirmed 
-                          ? "border-purple-400 shadow-md"
-                          : isHigh 
-                            ? "border-emerald-300 shadow-sm" 
-                            : "border-border-color"
-                      )}
-                    >
-                      {/* Match header */}
-                      <div className={cn(
-                        "px-4 py-2 flex items-center justify-between text-xs font-bold uppercase tracking-wider text-white",
-                        isConfirmed 
-                          ? "bg-purple-700"
-                          : isHigh 
-                            ? "bg-emerald-600" 
-                            : "bg-amber-600"
-                      )}>
-                        <span>
-                          {isConfirmed ? 'MATCH CONFIRMED' : isHigh ? 'HIGH CONFIDENCE MATCH' : 'POTENTIAL MATCH'}
-                        </span>
-                        <span className="font-mono">{cand.confidenceScore.toFixed(0)}% MATCH</span>
+                    <Card key={cand._id} className="bg-white border border-border-color overflow-hidden">
+                      <div
+                        className={cn(
+                          'px-3 py-1.5 text-xs font-bold uppercase text-white flex justify-between',
+                          isConfirmed ? 'bg-purple-700' : cand.confidenceScore >= 70 ? 'bg-emerald-600' : 'bg-amber-600'
+                        )}
+                      >
+                        <span>{isConfirmed ? 'Confirmed' : 'Potential Match'}</span>
+                        <span>{Math.round(cand.confidenceScore)}% Match</span>
                       </div>
 
-                      <CardContent className="p-4 space-y-4">
-                        {/* Side by side visual photo comparison */}
-                        <div className="grid grid-cols-2 gap-3 bg-gray-50 p-2.5 rounded-lg border border-border-color">
-                          <div className="space-y-1 text-center">
-                            <span className="text-[10px] uppercase font-bold text-text-muted tracking-wider block">
-                              Found Person
-                            </span>
-                            <div className="h-32 rounded bg-gray-200 overflow-hidden relative">
+                      <CardContent className="p-4 space-y-3">
+                        <div className="grid grid-cols-2 gap-2">
+                          <div className="text-center space-y-1">
+                            <span className="text-[10px] font-bold uppercase text-text-muted block">Found</span>
+                            <div className="h-28 bg-gray-100 rounded overflow-hidden">
                               {photoPreview ? (
-                                <img src={photoPreview} alt="Found Person" className="w-full h-full object-cover" />
+                                <img src={photoPreview} alt="Found" className="w-full h-full object-cover" />
                               ) : (
-                                <div className="w-full h-full flex items-center justify-center text-xs text-gray-400">
-                                  No Photo
-                                </div>
+                                <div className="w-full h-full flex items-center justify-center text-[10px] text-gray-400">No Photo</div>
                               )}
                             </div>
                           </div>
-
-                          <div className="space-y-1 text-center">
-                            <span className="text-[10px] uppercase font-bold text-text-muted tracking-wider block">
-                              Reported Missing
-                            </span>
-                            <div className="h-32 rounded bg-gray-200 overflow-hidden relative">
+                          <div className="text-center space-y-1">
+                            <span className="text-[10px] font-bold uppercase text-text-muted block">Reported Missing</span>
+                            <div className="h-28 bg-gray-100 rounded overflow-hidden">
                               {candidatePhoto ? (
-                                <img src={candidatePhoto} alt="Missing Reference" className="w-full h-full object-cover" />
+                                <img src={candidatePhoto} alt="Missing" className="w-full h-full object-cover" />
                               ) : (
-                                <div className="w-full h-full flex items-center justify-center text-xs text-gray-400">
-                                  No Reference Photo
-                                </div>
+                                <div className="w-full h-full flex items-center justify-center text-[10px] text-gray-400">No Photo</div>
                               )}
                             </div>
                           </div>
                         </div>
 
-                        {/* Complaint Details */}
-                        <div className="space-y-1.5 text-xs">
-                          <div className="flex justify-between items-start">
-                            <div>
-                              <h3 className="font-bold text-base text-text-primary leading-tight">
-                                {lostCase.name || lostCase.familyMemberId?.name || 'Unnamed Individual'}
-                              </h3>
-                              <p className="text-text-muted mt-0.5">
-                                Age: {lostCase.age ?? lostCase.familyMemberId?.age ?? 'N/A'} • {lostCase.gender || 'N/A'}
-                              </p>
-                            </div>
-                            <span className="font-mono text-[10px] text-text-muted bg-gray-100 px-2 py-0.5 rounded">
-                              ID: {lostCase._id?.slice(-6)}
-                            </span>
-                          </div>
-
+                        <div className="text-xs space-y-1">
+                          <p className="font-bold text-sm text-text-primary">
+                            {lostCase.name || lostCase.familyMemberId?.name || 'Unnamed'}
+                          </p>
+                          <p className="text-text-muted">
+                            Age: {lostCase.age ?? lostCase.familyMemberId?.age ?? 'N/A'} • {lostCase.gender || 'N/A'}
+                          </p>
                           {lostCase.clothingDescription && (
-                            <p className="text-gray-700 bg-amber-50/60 p-2 rounded border border-amber-200/50">
-                              <strong className="text-text-primary">Clothing:</strong> {lostCase.clothingDescription}
-                            </p>
+                            <p className="text-gray-700">Details: {lostCase.clothingDescription}</p>
                           )}
-
                           {lostCase.lastSeenLocation?.description && (
                             <p className="text-text-muted flex items-center gap-1">
-                              <MapPin className="w-3.5 h-3.5 text-brand-maroon shrink-0" />
-                              <span>Last seen: {lostCase.lastSeenLocation.description}</span>
+                              <MapPin className="w-3 h-3" /> {lostCase.lastSeenLocation.description}
                             </p>
                           )}
-
                           {lostCase.contactPhone && (
-                            <div className="flex items-center justify-between pt-1">
-                              <span className="font-semibold text-text-muted">Guardian Phone:</span>
-                              <a
-                                href={`tel:${lostCase.contactPhone}`}
-                                className="font-mono font-bold text-blue-700 hover:underline flex items-center gap-1"
-                              >
-                                <Phone className="w-3.5 h-3.5" />
-                                {lostCase.contactPhone}
-                              </a>
-                            </div>
+                            <a href={`tel:${lostCase.contactPhone}`} className="inline-flex items-center gap-1 text-blue-700 font-mono font-bold hover:underline">
+                              <Phone className="w-3 h-3" /> {lostCase.contactPhone}
+                            </a>
                           )}
                         </div>
 
-                        {/* Action buttons */}
-                        <div className="pt-2 border-t border-border-color flex gap-2">
-                          {isConfirmed ? (
-                            <div className="w-full py-2 bg-purple-100 text-purple-900 text-center font-bold text-xs uppercase tracking-wider rounded flex items-center justify-center gap-1">
-                              <CheckCircle2 className="w-4 h-4 text-purple-700" /> Match Confirmed
-                            </div>
-                          ) : (
-                            <>
-                              <Button
-                                onClick={() => handleConfirmMatch(cand._id)}
-                                disabled={actionLoading === cand._id}
-                                className="flex-1 bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs uppercase tracking-wider flex items-center justify-center gap-1.5"
-                              >
-                                {actionLoading === cand._id ? (
-                                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                                ) : (
-                                  <Check className="w-3.5 h-3.5" />
-                                )}
-                                Confirm Match
-                              </Button>
-                              <Button
-                                variant="outline"
-                                onClick={() => handleRejectMatch(cand._id)}
-                                disabled={actionLoading === cand._id}
-                                className="text-xs font-bold border-red-200 text-red-700 hover:bg-red-50 flex items-center gap-1"
-                              >
-                                <X className="w-3.5 h-3.5" /> Not a Match
-                              </Button>
-                            </>
-                          )}
-                        </div>
+                        {!isConfirmed && (
+                          <div className="flex gap-2 pt-2 border-t border-border-color">
+                            <Button
+                              onClick={() => handleConfirmMatch(cand._id)}
+                              disabled={actionLoading === cand._id}
+                              className="flex-1 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold gap-1"
+                            >
+                              <Check className="w-3.5 h-3.5" /> Confirm Match
+                            </Button>
+                            <Button
+                              variant="outline"
+                              onClick={() => handleRejectMatch(cand._id)}
+                              disabled={actionLoading === cand._id}
+                              className="text-xs border-red-200 text-red-700 hover:bg-red-50 gap-1"
+                            >
+                              <X className="w-3.5 h-3.5" /> Reject
+                            </Button>
+                          </div>
+                        )}
                       </CardContent>
                     </Card>
                   );
@@ -684,85 +548,46 @@ export default function ReportFoundPerson() {
             )}
           </div>
 
-          {/* SECTION B: BROWSE ALL ACTIVE MISSING COMPLAINTS (FALLBACK) */}
-          <div className="space-y-4 pt-6 border-t border-border-color">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-              <div>
-                <h2 className="text-base font-bold text-text-primary flex items-center gap-2">
-                  <Users className="w-5 h-5 text-text-muted" />
-                  All Open Missing Reports in Mela Network ({activeCases.length})
-                </h2>
-                <p className="text-xs text-text-muted mt-0.5">
-                  Browse or search across all reported missing individuals to manually verify.
-                </p>
-              </div>
-
-              {/* Search input */}
-              <div className="relative w-full sm:w-64">
-                <Search className="w-4 h-4 text-text-muted absolute left-3 top-2.5" />
-                <Input
-                  type="text"
-                  placeholder="Filter name, clothes, ghat..."
-                  value={activeSearchFilter}
-                  onChange={(e) => setActiveSearchFilter(e.target.value)}
-                  className="pl-9 text-xs bg-white"
-                />
-              </div>
+          {/* All Open Complaints Fallback */}
+          <div className="space-y-3 pt-4 border-t border-border-color">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+              <h2 className="text-base font-bold text-text-primary">
+                All Open Missing Reports ({activeCases.length})
+              </h2>
+              <Input
+                type="text"
+                placeholder="Search name, clothes, location..."
+                value={activeSearchFilter}
+                onChange={(e) => setActiveSearchFilter(e.target.value)}
+                className="sm:w-64 text-xs bg-white"
+              />
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
               {filteredActiveCases.map((c) => {
-                const casePhoto = c.photoId
-                  ? `/api/photos/${c.photoId._id || c.photoId}?token=${token}`
-                  : (c.referenceImage || c.familyMemberId?.photoUrl);
+                const rawPhoto =
+                  (c.photoId ? `/api/photos/${c.photoId._id || c.photoId}` : null) ||
+                  c.referenceImage ||
+                  c.familyMemberId?.photoUrl;
+                const casePhoto = getPhotoUrl(rawPhoto, token);
 
                 return (
-                  <Card key={c._id} className="bg-white border border-border-color overflow-hidden flex flex-col text-xs">
-                    <div className="flex p-3 gap-3">
-                      <div className="w-16 h-20 rounded bg-gray-100 overflow-hidden shrink-0 border border-border-color">
-                        {casePhoto ? (
-                          <img src={casePhoto} alt="Ref" className="w-full h-full object-cover" />
-                        ) : (
-                          <div className="w-full h-full flex items-center justify-center text-[10px] text-gray-400">
-                            No Photo
-                          </div>
-                        )}
-                      </div>
-                      <div className="flex-1 space-y-1">
-                        <div className="flex justify-between items-start">
-                          <h4 className="font-bold text-sm text-text-primary leading-tight">
-                            {c.name || c.familyMemberId?.name || 'Unnamed'}
-                          </h4>
-                          <span className="font-mono text-[9px] text-gray-400">
-                            ID: {c._id.slice(-4)}
-                          </span>
-                        </div>
-                        <p className="text-text-muted">
-                          Age: {c.age ?? c.familyMemberId?.age ?? 'N/A'} • {c.gender || 'N/A'}
-                        </p>
-                        {c.clothingDescription && (
-                          <p className="text-gray-600 text-[11px] line-clamp-2">
-                            {c.clothingDescription}
-                          </p>
-                        )}
-                      </div>
-                    </div>
-
-                    <div className="p-2.5 bg-gray-50 border-t border-border-color mt-auto flex items-center justify-between">
-                      {c.contactPhone ? (
-                        <a
-                          href={`tel:${c.contactPhone}`}
-                          className="font-mono text-[11px] font-bold text-blue-700 hover:underline flex items-center gap-1"
-                        >
-                          <Phone className="w-3 h-3" /> Call Guardian
-                        </a>
+                  <Card key={c._id} className="bg-white border border-border-color p-3 flex gap-3 text-xs">
+                    <div className="w-14 h-16 rounded bg-gray-100 overflow-hidden shrink-0">
+                      {casePhoto ? (
+                        <img src={casePhoto} alt="Ref" className="w-full h-full object-cover" />
                       ) : (
-                        <span className="text-[10px] text-text-muted">No phone</span>
+                        <div className="w-full h-full flex items-center justify-center text-[10px] text-gray-400">No Photo</div>
                       )}
-
-                      <Link to="/volunteer/cases" className="text-brand-maroon font-bold text-[11px] flex items-center gap-0.5 hover:underline">
-                        View Board <ExternalLink className="w-3 h-3" />
-                      </Link>
+                    </div>
+                    <div className="flex-1 min-w-0 space-y-1">
+                      <p className="font-bold text-sm truncate">{c.name || c.familyMemberId?.name || 'Unnamed'}</p>
+                      <p className="text-text-muted">Age: {c.age ?? c.familyMemberId?.age ?? 'N/A'} • {c.gender || 'N/A'}</p>
+                      {c.contactPhone && (
+                        <a href={`tel:${c.contactPhone}`} className="inline-flex items-center gap-1 text-blue-700 font-mono hover:underline">
+                          <Phone className="w-3 h-3" /> {c.contactPhone}
+                        </a>
+                      )}
                     </div>
                   </Card>
                 );

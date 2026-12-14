@@ -204,8 +204,126 @@ async function refresh(req, res, next) {
   }
 }
 
+/**
+ * GET /api/auth/me — Get current user's profile
+ */
+async function getProfile(req, res, next) {
+  try {
+    const user = await User.findById(req.user.id)
+      .populate('zoneId', 'name')
+      .populate('createdBy', 'name role phone');
+
+    if (!user) {
+      return res.status(404).json({ error: { code: 'NOT_FOUND', message: 'User not found' } });
+    }
+
+    return res.status(200).json({
+      user: {
+        id: user._id,
+        name: user.name,
+        phone: user.phone,
+        email: user.email || null,
+        role: user.role,
+        department: user.department,
+        isActive: user.isActive !== false,
+        zoneId: user.zoneId?._id || null,
+        zoneName: user.zoneId?.name || null,
+        createdBy: user.createdBy || null,
+        createdAt: user.createdAt,
+      },
+    });
+  } catch (err) {
+    next(err);
+  }
+}
+
+/**
+ * PATCH /api/auth/me — Update current user's name and email
+ */
+async function updateProfile(req, res, next) {
+  try {
+    const { name, email } = req.body;
+    const user = await User.findById(req.user.id).populate('zoneId', 'name');
+    if (!user) {
+      return res.status(404).json({ error: { code: 'NOT_FOUND', message: 'User not found' } });
+    }
+
+    if (name && String(name).trim().length >= 2) {
+      user.name = String(name).trim();
+    }
+
+    if (email !== undefined) {
+      const cleanEmail = String(email || '').trim().toLowerCase();
+      if (cleanEmail) {
+        const existingEmail = await User.findOne({ email: cleanEmail, _id: { $ne: user._id } });
+        if (existingEmail) {
+          return res.status(409).json({
+            error: { code: 'DUPLICATE_EMAIL', message: 'An account with this email already exists' },
+          });
+        }
+        user.email = cleanEmail;
+      } else {
+        user.email = undefined;
+      }
+    }
+
+    await user.save();
+
+    return res.status(200).json({
+      user: {
+        id: user._id,
+        name: user.name,
+        phone: user.phone,
+        email: user.email || null,
+        role: user.role,
+        department: user.department,
+        zoneId: user.zoneId?._id || null,
+        zoneName: user.zoneId?.name || null,
+      },
+    });
+  } catch (err) {
+    next(err);
+  }
+}
+
+/**
+ * PATCH /api/auth/change-password — Update current user's password
+ */
+async function changePassword(req, res, next) {
+  try {
+    const { currentPassword, newPassword } = req.body;
+    if (!currentPassword || !newPassword || String(newPassword).length < 8) {
+      return res.status(400).json({
+        error: { code: 'VALIDATION_ERROR', message: 'New password must be at least 8 characters' },
+      });
+    }
+
+    const user = await User.findById(req.user.id).select('+passwordHash');
+    if (!user) {
+      return res.status(404).json({ error: { code: 'NOT_FOUND', message: 'User not found' } });
+    }
+
+    const valid = await bcrypt.compare(currentPassword, user.passwordHash);
+    if (!valid) {
+      return res.status(400).json({
+        error: { code: 'INVALID_CURRENT_PASSWORD', message: 'Current password is incorrect' },
+      });
+    }
+
+    user.passwordHash = await bcrypt.hash(newPassword, SALT_ROUNDS);
+    await user.save();
+
+    return res.status(200).json({ message: 'Password updated successfully' });
+  } catch (err) {
+    next(err);
+  }
+}
+
 module.exports = {
   register,
   login,
   refresh,
+  getProfile,
+  updateProfile,
+  changePassword,
 };

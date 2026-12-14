@@ -1,16 +1,21 @@
 import React, { useEffect, useState } from 'react';
 import { useParams, useNavigate, Link } from 'react-router-dom';
 import api from '../../lib/api';
+import useAuthStore from '../../store/useAuthStore';
+import { getPhotoUrl } from '../../lib/utils';
 import { Button } from '../../components/ui/Button';
+import PageHeader from '../../components/common/PageHeader';
 import { Input } from '../../components/ui/Input';
 import { Card, CardHeader, CardTitle, CardContent } from '../../components/ui/Card';
-import { ArrowLeft, Loader2, ShieldCheck, AlertTriangle } from 'lucide-react';
+import { Loader2, ShieldCheck, AlertTriangle } from 'lucide-react';
 
 export default function VerifyPassphrase() {
   const { qrCode } = useParams();
   const navigate = useNavigate();
+  const { token } = useAuthStore();
   
   const [expectedPassphrase, setExpectedPassphrase] = useState(null);
+  const [passphraseRequired, setPassphraseRequired] = useState(false);
   const [inputPassphrase, setInputPassphrase] = useState('');
   const [piiData, setPiiData] = useState(null);
   
@@ -22,7 +27,8 @@ export default function VerifyPassphrase() {
     const fetchPassphrase = async () => {
       try {
         const res = await api.get(`/api/scan/${encodeURIComponent(qrCode)}`);
-        setExpectedPassphrase(res.data.passphrase);
+        setExpectedPassphrase(res.data.passphrase || null);
+        setPassphraseRequired(Boolean(res.data.passphraseRequired || res.data.passphrase));
       } catch (err) {
         setError(err.response?.data?.error?.message || 'Invalid or expired QR code.');
       } finally {
@@ -61,18 +67,12 @@ export default function VerifyPassphrase() {
   }
 
   return (
-    <div className="max-w-xl mx-auto pb-8">
-      <div className="flex items-center gap-4 pb-4">
-        <Link to="/volunteer/scan">
-          <Button variant="ghost" size="icon" className="shrink-0 text-text-muted hover:text-text-primary">
-            <ArrowLeft className="w-5 h-5" />
-          </Button>
-        </Link>
-        <div>
-          <h1 className="text-2xl font-serif text-brand-maroon tracking-tight">Trust but Verify</h1>
-          <p className="text-sm text-text-muted mt-1">PII is locked behind safety checks.</p>
-        </div>
-      </div>
+    <div className="max-w-xl mx-auto pb-8 space-y-4">
+      <PageHeader
+        title="Trust but Verify"
+        subtitle="Personal contact info is locked behind secret passphrase verification."
+        backTo="/volunteer/scan"
+      />
 
       {error && (
         <div className="p-4 bg-status-sos/10 border border-status-sos/20 text-status-sos rounded-md text-sm font-medium flex items-center gap-2">
@@ -92,7 +92,7 @@ export default function VerifyPassphrase() {
           <CardContent className="p-6 space-y-4">
             {piiData.photoUrl && (
               <div className="flex justify-center mb-6">
-                <img src={piiData.photoUrl} alt="Child" className="w-32 h-32 object-cover rounded-full border-4 border-white shadow-sm" />
+                <img src={getPhotoUrl(piiData.photoUrl, token)} alt="Child" className="w-32 h-32 object-cover rounded-full border-4 border-white shadow-sm" />
               </div>
             )}
             <div className="space-y-1">
@@ -113,18 +113,20 @@ export default function VerifyPassphrase() {
             </a>
           </CardContent>
         </Card>
-      ) : expectedPassphrase ? (
+      ) : passphraseRequired ? (
         <Card className="bg-bg-panel border-border-color shadow-sm">
           <CardContent className="p-6">
             <div className="text-center mb-6">
-              <p className="text-sm text-text-muted mb-2">Ask the child:</p>
+              <p className="text-sm text-text-muted mb-2">Ask the child or guardian:</p>
               <p className="text-lg font-serif text-brand-maroon">"What is your secret word?"</p>
             </div>
-            
-            <div className="bg-accent-gold/10 border border-accent-gold/20 p-4 rounded-md text-center mb-6">
-              <p className="text-xs uppercase tracking-wider font-bold text-accent-gold mb-1">Expected Answer</p>
-              <p className="text-2xl font-mono tracking-widest text-text-primary">{expectedPassphrase}</p>
-            </div>
+
+            {expectedPassphrase && (
+              <div className="bg-accent-gold/10 border border-accent-gold/20 p-4 rounded-md text-center mb-6">
+                <p className="text-xs uppercase tracking-wider font-bold text-accent-gold mb-1">Expected Answer</p>
+                <p className="text-2xl font-mono tracking-widest text-text-primary">{expectedPassphrase}</p>
+              </div>
+            )}
 
             <form onSubmit={handleVerify} className="space-y-4">
               <div className="space-y-1.5">

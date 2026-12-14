@@ -1,13 +1,17 @@
 import React, { useEffect, useState } from 'react';
 import { useParams, useNavigate, Link } from 'react-router-dom';
 import api from '../../lib/api';
+import useAuthStore from '../../store/useAuthStore';
+import { getPhotoUrl } from '../../lib/utils';
 import { Button } from '../../components/ui/Button';
-import { Card, CardHeader, CardTitle, CardContent } from '../../components/ui/Card';
-import { ArrowLeft, Loader2, CheckCircle, AlertTriangle } from 'lucide-react';
+import PageHeader from '../../components/common/PageHeader';
+import { Card, CardContent } from '../../components/ui/Card';
+import { Loader2, CheckCircle, AlertTriangle } from 'lucide-react';
 
 export default function IssueBandConfirm() {
   const { qrCode } = useParams();
   const navigate = useNavigate();
+  const { token } = useAuthStore();
   
   const [member, setMember] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -54,18 +58,12 @@ export default function IssueBandConfirm() {
   }
 
   return (
-    <div className="max-w-xl mx-auto pb-8">
-      <div className="flex items-center gap-4 pb-4">
-        <Link to="/volunteer/issue-band/scan">
-          <Button variant="ghost" size="icon" className="shrink-0 text-text-muted hover:text-text-primary">
-            <ArrowLeft className="w-5 h-5" />
-          </Button>
-        </Link>
-        <div>
-          <h1 className="text-2xl font-serif text-brand-maroon tracking-tight">Confirm Issuance</h1>
-          <p className="text-sm text-text-muted mt-1">Verify details before handing over band.</p>
-        </div>
-      </div>
+    <div className="max-w-xl mx-auto pb-8 space-y-4">
+      <PageHeader
+        title="Confirm Issuance"
+        subtitle="Verify details before handing over band."
+        backTo="/volunteer/issue-band/scan"
+      />
 
       {error && (
         <div className="p-4 bg-status-sos/10 border border-status-sos/20 text-status-sos rounded-md text-sm font-medium flex items-center gap-2">
@@ -86,7 +84,7 @@ export default function IssueBandConfirm() {
           <CardContent className="p-6">
             {member.photoUrl && (
               <div className="flex justify-center mb-6">
-                <img src={member.photoUrl} alt="Child" className="w-24 h-24 object-cover rounded-full border-4 border-bg-base shadow-sm" />
+                <img src={getPhotoUrl(member.photoUrl, token)} alt="Child" className="w-24 h-24 object-cover rounded-full border-4 border-bg-base shadow-sm" />
               </div>
             )}
             

@@ -86,7 +86,7 @@ async function dispatchNotification(outboxItem) {
       try {
         const io = getIO();
         const targetRoom = outboxItem.recipientUserId
-          ? `user_${outboxItem.recipientUserId}`
+          ? `user:${outboxItem.recipientUserId}`
           : 'public_alerts';
 
         io.to(targetRoom).emit('match:family_informed', {

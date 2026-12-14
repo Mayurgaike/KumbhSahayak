@@ -4,8 +4,11 @@ import api from '../../lib/api';
 import useAuthStore from '../../store/useAuthStore';
 import { Card, CardHeader, CardTitle, CardContent } from '../../components/ui/Card';
 import { Button } from '../../components/ui/Button';
-import { ArrowLeft, Loader2, AlertTriangle, ShieldAlert, HeartPulse, WifiOff } from 'lucide-react';
+import { BackButton } from '../../components/common/PageHeader';
+import { getRoleHomePath } from '../../components/layout/SidebarLayout';
+import { Loader2, AlertTriangle, ShieldAlert, HeartPulse, WifiOff } from 'lucide-react';
 import { cn } from '../../lib/utils';
+import { showAlert } from '../../store/useModalStore';
 
 export default function RaiseSOS() {
   const { user } = useAuthStore();
@@ -70,7 +73,11 @@ export default function RaiseSOS() {
         setOfflineQueue(failed);
         if (failed.length === 0) {
           localStorage.removeItem('kumbh_sos_queue');
-          alert('Offline SOS alerts have now been transmitted successfully!');
+          showAlert({
+            title: 'Offline SOS Sent',
+            message: 'Offline SOS alerts have now been transmitted successfully!',
+            variant: 'success',
+          });
         } else {
           localStorage.setItem('kumbh_sos_queue', JSON.stringify(failed));
         }
@@ -93,17 +100,29 @@ export default function RaiseSOS() {
       setOfflineQueue(newQueue);
       localStorage.setItem('kumbh_sos_queue', JSON.stringify(newQueue));
       setSubmitting(false);
-      alert('You are offline. The SOS has been queued and will transmit the moment connection is restored.');
+      await showAlert({
+        title: 'Queued Offline',
+        message: 'You are offline. The SOS has been queued and will transmit the moment connection is restored.',
+        variant: 'warning',
+      });
       navigate(user.role === 'visitor' ? '/visitor' : '/volunteer');
       return;
     }
 
     try {
       await api.post('/api/sos', payload);
-      alert('SOS Transmitted successfully! Help is on the way.');
+      await showAlert({
+        title: 'SOS Transmitted',
+        message: 'SOS Transmitted successfully! Help is on the way.',
+        variant: 'success',
+      });
       navigate(user.role === 'visitor' ? '/visitor' : '/volunteer');
     } catch (err) {
-      alert('Failed to transmit SOS. Please try again or find a volunteer.');
+      await showAlert({
+        title: 'SOS Failed',
+        message: 'Failed to transmit SOS. Please try again or find a volunteer.',
+        variant: 'danger',
+      });
     } finally {
       setSubmitting(false);
     }
@@ -120,15 +139,12 @@ export default function RaiseSOS() {
   }
 
   return (
-    <div className="max-w-xl mx-auto pb-20">
-      <div className="flex items-center gap-4 pb-4">
-        <Link to={user.role === 'visitor' ? '/visitor' : '/volunteer'}>
-          <Button variant="ghost" size="icon" className="shrink-0 text-text-muted hover:text-text-primary">
-            <ArrowLeft className="w-5 h-5" />
-          </Button>
-        </Link>
+    <div className="max-w-xl mx-auto pb-20 space-y-4">
+      <div className="flex items-center gap-3 border-b border-border-color pb-4">
+        <BackButton to={getRoleHomePath(user?.role)} />
         <div>
-          <h1 className="text-3xl font-black text-status-sos uppercase tracking-tight">SOS Emergency</h1>
+          <h1 className="text-2xl font-serif font-bold text-status-sos uppercase tracking-tight">SOS Emergency</h1>
+          <p className="text-xs text-text-muted">Immediate dispatch to sector responders</p>
         </div>
       </div>
 
@@ -173,10 +189,10 @@ export default function RaiseSOS() {
             </button>
             <button
               type="button"
-              onClick={() => setSelectedType('police/security')}
+              onClick={() => setSelectedType('police')}
               className={cn(
                 "flex flex-col items-center justify-center p-6 rounded-lg border-2 transition-all",
-                selectedType === 'police/security' 
+                selectedType === 'police'
                   ? "bg-blue-500/10 border-blue-500 text-blue-600 shadow-[0_0_15px_rgba(59,130,246,0.2)]" 
                   : "bg-bg-panel border-border-color hover:border-gray-300 text-text-muted"
               )}

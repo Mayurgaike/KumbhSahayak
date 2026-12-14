@@ -19,6 +19,7 @@ const createVolunteerSchema = z.object({
     .string({ required_error: 'Password is required' })
     .min(8, 'Password must be at least 8 characters'),
   zoneId: objectIdValidator,
+  department: z.enum(['medical', 'police', 'general']).optional(),
 });
 
 module.exports = {

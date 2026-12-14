@@ -112,8 +112,35 @@ async function getActiveSOS(req, res, next) {
   }
 }
 
+async function resolveSOS(req, res, next) {
+  try {
+    const { id } = req.params;
+    const sos = await Emergency.findById(id);
+    if (!sos) {
+      return res.status(404).json({ error: { code: 'NOT_FOUND', message: 'Emergency not found' } });
+    }
+
+    if (sos.status === 'resolved') {
+      return res.status(400).json({ error: { code: 'ALREADY_RESOLVED', message: 'Emergency is already resolved' } });
+    }
+
+    sos.status = 'resolved';
+    if (!sos.assignedTo) {
+      sos.assignedTo = req.user.id;
+    }
+    await sos.save();
+
+    logger.info('SOS resolved', { sosId: sos._id, resolvedBy: req.user.id });
+
+    return res.status(200).json(sos);
+  } catch (err) {
+    next(err);
+  }
+}
+
 module.exports = {
   raiseSOS,
   assignSOS,
+  resolveSOS,
   getActiveSOS
 };

@@ -15,6 +15,9 @@ const AuditLog = require('./AuditLog');
 const MatchingJob = require('./MatchingJob');
 const NotificationOutbox = require('./NotificationOutbox');
 const Photo = require('./Photo');
+const AssignedTask = require('./AssignedTask');
+const EmergencyBroadcast = require('./EmergencyBroadcast');
+const VisitorGuideItem = require('./VisitorGuideItem');
 
 module.exports = {
   User,
@@ -34,4 +37,7 @@ module.exports = {
   MatchingJob,
   NotificationOutbox,
   Photo,
+  AssignedTask,
+  EmergencyBroadcast,
+  VisitorGuideItem,
 };

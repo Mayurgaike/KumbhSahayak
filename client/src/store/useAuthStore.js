@@ -6,19 +6,29 @@ const useAuthStore = create(
     (set) => ({
       user: null, // { id, name, role, zoneId, ... }
       token: null,
+      refreshToken: null,
       isAuthenticated: false,
-      
-      login: (userData, token) => {
-        set({ user: userData, token, isAuthenticated: true });
+
+      login: (userData, token, refreshToken = null) => {
+        set((state) => ({
+          user: userData,
+          token,
+          refreshToken: refreshToken !== null ? refreshToken : state.refreshToken,
+          isAuthenticated: true,
+        }));
       },
-      
+
       logout: () => {
-        set({ user: null, token: null, isAuthenticated: false });
+        set({ user: null, token: null, refreshToken: null, isAuthenticated: false });
       },
 
       setUser: (userData) => {
         set({ user: userData });
-      }
+      },
+
+      setToken: (token) => {
+        set({ token });
+      },
     }),
     {
       name: 'auth-storage', // name of item in localStorage

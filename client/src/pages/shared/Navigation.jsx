@@ -4,6 +4,7 @@ import L from 'leaflet';
 import api from '../../lib/api';
 import { socket } from '../../lib/socket';
 import { Loader2, Navigation as NavIcon, MapPin, X, Info } from 'lucide-react';
+import { BackButton } from '../../components/common/PageHeader';
 import { Button } from '../../components/ui/Button';
 import RoutingMachine from '../../components/map/RoutingMachine';
 
@@ -57,6 +58,17 @@ export default function Navigation() {
   const [zones, setZones] = useState([]);
   const [loading, setLoading] = useState(true);
   const [selectedFacility, setSelectedFacility] = useState(null);
+  const [userLocation, setUserLocation] = useState(USER_MOCK_LOCATION);
+
+  useEffect(() => {
+    if ('geolocation' in navigator) {
+      navigator.geolocation.getCurrentPosition(
+        (pos) => setUserLocation([pos.coords.latitude, pos.coords.longitude]),
+        () => {},
+        { enableHighAccuracy: true, timeout: 6000 }
+      );
+    }
+  }, []);
   
   const fetchZones = async () => {
     try {
@@ -105,12 +117,15 @@ export default function Navigation() {
   }
 
   return (
-    <div className="flex flex-col h-[calc(100vh-100px)] -mx-4 -mt-6">
+    <div className="flex flex-col h-[calc(100vh-120px)] rounded-xl overflow-hidden border border-border-color shadow-sm">
       {/* Top Banner */}
-      <div className="bg-bg-panel p-4 shadow z-10 flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
-        <div>
-          <h1 className="text-xl font-bold font-serif text-brand-maroon">Live Crowd Map</h1>
-          <p className="text-sm text-text-muted">Crowd awareness & facility routing</p>
+      <div className="bg-bg-panel p-4 border-b border-border-color z-10 flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3">
+        <div className="flex items-center gap-3">
+          <BackButton />
+          <div>
+            <h1 className="text-xl font-bold font-serif text-brand-maroon">Live Crowd Map</h1>
+            <p className="text-xs text-text-muted">Crowd awareness & facility routing</p>
+          </div>
         </div>
         
         {/* Legend */}
@@ -135,7 +150,7 @@ export default function Navigation() {
           />
 
           {/* User Location */}
-          <Marker position={USER_MOCK_LOCATION}>
+          <Marker position={userLocation}>
             <Tooltip permanent direction="bottom" className="font-bold">You are here</Tooltip>
           </Marker>
 
@@ -187,10 +202,10 @@ export default function Navigation() {
                 // In React Leaflet V4, modifying RoutingMachine dynamically can be tricky.
                 // We recreate it by passing a key based on destination to force unmount/remount
                 key={`route-${selectedFacility._id || selectedFacility.name}`}
-                start={USER_MOCK_LOCATION} 
+                start={userLocation} 
                 end={selectedFacility.position} 
               />
-              <RoutingHandler start={USER_MOCK_LOCATION} end={selectedFacility.position} />
+              <RoutingHandler start={userLocation} end={selectedFacility.position} />
             </>
           )}
 

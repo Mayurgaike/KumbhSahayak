@@ -2,7 +2,7 @@ import React from 'react';
 import { Link } from 'react-router-dom';
 import { Card, CardHeader, CardTitle, CardContent } from '../../components/ui/Card';
 import { Button } from '../../components/ui/Button';
-import { AlertTriangle, ScanLine, ShieldAlert, Map, ListTodo, MessageSquare, Camera } from 'lucide-react';
+import { AlertTriangle, ScanLine, ShieldAlert, Map, ListTodo, MessageSquare, Camera, Siren } from 'lucide-react';
 
 export default function VolunteerDashboard() {
   return (
@@ -14,7 +14,7 @@ export default function VolunteerDashboard() {
       </div>
 
       {/* Quick-access toolbar */}
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+      <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
         <Link to="/volunteer/tasks">
           <Button variant="outline" className="w-full h-16 flex flex-col items-center justify-center gap-1 border-border-color text-text-primary hover:bg-brand-maroon/5">
             <ListTodo className="w-5 h-5 text-brand-maroon" />
@@ -37,6 +37,12 @@ export default function VolunteerDashboard() {
           <Button variant="outline" className="w-full h-16 flex flex-col items-center justify-center gap-1 border-status-sos/30 text-text-primary hover:bg-red-50">
             <AlertTriangle className="w-5 h-5 text-status-sos" />
             <span className="text-xs uppercase tracking-wider font-bold">Emergency</span>
+          </Button>
+        </Link>
+        <Link to="/volunteer/broadcast">
+          <Button variant="outline" className="w-full h-16 flex flex-col items-center justify-center gap-1 border-status-sos/40 text-status-sos hover:bg-red-50">
+            <Siren className="w-5 h-5 text-status-sos" />
+            <span className="text-xs uppercase tracking-wider font-bold">Alert Visitors</span>
           </Button>
         </Link>
       </div>

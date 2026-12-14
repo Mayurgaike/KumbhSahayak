@@ -142,6 +142,7 @@ async function getPhoto(req, res, next) {
     res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader('Cache-Control', 'private, max-age=900');
     res.setHeader('Content-Security-Policy', "default-src 'none'");
+    res.setHeader('Cross-Origin-Resource-Policy', 'cross-origin');
 
     const fileStream = fs.createReadStream(filePath);
     fileStream.pipe(res);

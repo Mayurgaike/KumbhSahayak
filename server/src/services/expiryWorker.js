@@ -1,38 +1,51 @@
-const { LostPersonCase } = require('../models');
+const { LostPersonCase, SystemConfig } = require('../models');
+const { CASE_STATUS, DEFAULT_CONFIG, SOCKET_EVENTS } = require('../constants/lostPersonConstants');
+const { transition } = require('../modules/lostPerson/stateMachine/caseStateMachine');
 const logger = require('../config/logger');
 
 let expiryInterval;
 
 function startExpiryWorker(io) {
-  const EXPIRY_MINUTES = process.env.CASE_EXPIRY_MINUTES || 30;
-  
-  logger.info(`Starting LostPersonCase expiry worker. Expiry window: ${EXPIRY_MINUTES} minutes.`);
+  logger.info('Starting LostPersonCase escalation worker.');
 
   // Run every minute
   expiryInterval = setInterval(async () => {
     try {
-      const expiryThreshold = new Date(Date.now() - EXPIRY_MINUTES * 60 * 1000);
-      
-      const expiredCases = await LostPersonCase.find({
-        status: 'open',
-        createdAt: { $lt: expiryThreshold }
+      const sysConfig = await SystemConfig.getGlobalConfig();
+      const escalationMinutes =
+        sysConfig?.escalationTimeoutMinutes ||
+        Number(process.env.CASE_EXPIRY_MINUTES) ||
+        DEFAULT_CONFIG.ESCALATION_TIMEOUT_MINUTES;
+
+      const escalationThreshold = new Date(Date.now() - escalationMinutes * 60 * 1000);
+
+      const timedOutCases = await LostPersonCase.find({
+        status: CASE_STATUS.SEARCHING,
+        createdAt: { $lt: escalationThreshold },
       });
 
-      if (expiredCases.length > 0) {
-        logger.info(`Found ${expiredCases.length} expired cases. Marking as expired.`);
-        
-        for (const caseDoc of expiredCases) {
-          caseDoc.status = 'expired';
-          await caseDoc.save();
-          
-          // Emit stop_matching to AI service
+      if (timedOutCases.length > 0) {
+        logger.info(`Found ${timedOutCases.length} timed-out searching cases. Escalating.`);
+
+        for (const caseDoc of timedOutCases) {
+          await transition(
+            caseDoc,
+            CASE_STATUS.ESCALATED,
+            { id: null, role: 'system' },
+            `Auto-escalated after ${escalationMinutes} minutes in active search`
+          );
+
           if (io) {
-            io.emit('stop_matching', { caseId: caseDoc._id });
+            io.to('control_room').emit(SOCKET_EVENTS.CASE_ESCALATED, {
+              caseId: caseDoc._id,
+              name: caseDoc.name,
+              timestamp: new Date().toISOString(),
+            });
           }
         }
       }
     } catch (err) {
-      logger.error(`Error in expiry worker: ${err.message}`);
+      logger.error(`Error in escalation worker: ${err.message}`);
     }
   }, 60 * 1000); // 1 minute
 }

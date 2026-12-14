@@ -42,6 +42,11 @@ const userSchema = new mongoose.Schema(
       ref: 'Zone',
       default: null,
     },
+    createdBy: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: 'User',
+      default: null,
+    },
     refreshToken: {
       type: String,
       select: false,
@@ -56,6 +61,7 @@ const userSchema = new mongoose.Schema(
 userSchema.index({ email: 1 }, { unique: true, sparse: true });
 userSchema.index({ role: 1 });
 userSchema.index({ zoneId: 1 });
+userSchema.index({ createdBy: 1 });
 
 const User = mongoose.model('User', userSchema);
 

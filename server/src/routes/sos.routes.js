@@ -38,4 +38,17 @@ router.patch(
   sosController.assignSOS
 );
 
+// Resolve an SOS (Admins / Volunteers only)
+router.patch(
+  '/:id/resolve',
+  (req, res, next) => {
+    if (['admin', 'volunteer', 'superadmin'].includes(req.user.role)) {
+      next();
+    } else {
+      res.status(403).json({ error: { code: 'FORBIDDEN', message: 'Only responders can resolve SOS' } });
+    }
+  },
+  sosController.resolveSOS
+);
+
 module.exports = router;

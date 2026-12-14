@@ -42,8 +42,8 @@ const markFamilyInformed = asyncHandler(async (req, res) => {
 const confirmFound = asyncHandler(async (req, res) => {
   const actor = { id: req.user.id, role: req.user.role };
   const reason = req.body?.reason || 'Confirmed found by field officer/volunteer';
-  const updatedCase = await caseService.cancelCase(req.params.id, reason, actor);
-  return sendSuccess(res, updatedCase, 200, 'Case marked resolved');
+  const updatedCase = await caseService.resolveCaseFound(req.params.id, reason, actor);
+  return sendSuccess(res, updatedCase, 200, 'Case marked reunited');
 });
 
 module.exports = {

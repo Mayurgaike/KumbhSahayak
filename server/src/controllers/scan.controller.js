@@ -1,3 +1,4 @@
+const bcrypt = require('bcryptjs');
 const { FamilyMember, ScanLog } = require('../models');
 const { verifyDigitalQR } = require('../services/qr.service');
 const logger = require('../config/logger');
@@ -74,9 +75,11 @@ async function getScanDetails(req, res, next) {
     // Do NOT write a ScanLog here, because we don't have location data. 
     // The formal scan log is written during /verify.
 
-    // Return ONLY the passphrase, nothing else.
+    // Return passphrase check info (never return raw bcrypt hash)
+    const isHashed = typeof familyMember.passphrase === 'string' && familyMember.passphrase.startsWith('$2');
     return res.status(200).json({
-      passphrase: familyMember.passphrase,
+      passphrase: isHashed ? null : familyMember.passphrase,
+      passphraseRequired: true,
     });
   } catch (err) {
     next(err);
@@ -115,8 +118,13 @@ async function verifyScan(req, res, next) {
       return res.status(404).json({ error: { code: 'NOT_FOUND', message: 'Family member not found' } });
     }
 
-    // Check passphrase
-    if (familyMember.passphrase !== passphrase) {
+    // Check passphrase (supports bcrypt hash and legacy plaintext)
+    const isHashed = typeof familyMember.passphrase === 'string' && familyMember.passphrase.startsWith('$2');
+    const isMatch = isHashed
+      ? await bcrypt.compare(passphrase, familyMember.passphrase)
+      : familyMember.passphrase === passphrase;
+
+    if (!isMatch) {
       recordFailure(familyMemberId);
       
       // Log the failed attempt

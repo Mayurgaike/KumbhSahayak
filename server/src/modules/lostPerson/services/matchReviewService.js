@@ -12,6 +12,7 @@ const {
 } = require('../../../constants/lostPersonConstants');
 const { transition } = require('../stateMachine/caseStateMachine');
 const { generateHandoverOtp } = require('./handoverService');
+const { enqueueMatchNotification } = require('./notificationService');
 const config = require('../../../common/config/appConfig');
 const AppError = require('../../../common/errors/AppError');
 const logger = require('../../../config/logger');
@@ -174,6 +175,31 @@ async function confirmMatch(matchId, actor, notes = null) {
 
   // Generate secure handover OTP for the guardian
   const { plainOtp } = await generateHandoverOtp(caseDoc._id);
+
+  // Transition MATCH_CONFIRMED -> FAMILY_INFORMED so guardian handover OTP is immediately verifiable
+  await transition(
+    caseDoc,
+    CASE_STATUS.FAMILY_INFORMED,
+    actor,
+    'Handover OTP generated and guardian alert queued'
+  );
+
+  // Queue deduplicated guardian alert (best-effort)
+  if (caseDoc.contactPhone) {
+    try {
+      await enqueueMatchNotification({
+        caseId: caseDoc._id,
+        matchId: candidate._id,
+        recipientPhone: caseDoc.contactPhone,
+        recipientUserId: caseDoc.raisedBy || null,
+        plainOtp,
+        childName: caseDoc.name || 'Your family member',
+        location: caseDoc.lastSeenLocation?.description || 'Help Booth',
+      });
+    } catch (notifyErr) {
+      logger.warn('Failed to enqueue match notification', { error: notifyErr.message });
+    }
+  }
 
   // Emit real-time confirmation event
   try {
