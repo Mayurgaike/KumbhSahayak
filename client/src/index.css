@@ -1,4 +1,5 @@
 @import "tailwindcss";
+@import "tw-animate-css";
 
 @theme {
   --color-accent-gold: #B8862E;
@@ -53,10 +54,285 @@
   :root .theme-visitor h1, :root .theme-visitor h2, :root .theme-visitor h3, :root .theme-visitor h4, :root .theme-visitor h5, :root .theme-visitor h6 {
     @apply text-brand-maroon;
   }
+
+  /* Temple / Sacred Landing Theme (strictly scoped to .theme-temple) */
+  .theme-temple {
+    --t-night: #1A0A0D;
+    --t-maroon: #5C0F1B;
+    --t-kumkum: #9E1B2E;
+    --t-marigold: #E8A317;
+    --t-gold: #B8862E;
+    --t-saffron: #E2711D;
+    --t-parchment: #F3E6CC;
+    --t-ink: #2A1810;
+    --t-river: #1F4E5F;
+    --t-teal: #1B3B3A;
+    --t-logo-saffron: #C65F23;
+    --t-sun: #E9AE45;
+    --t-cream: #FFF7EA;
+
+    --t-font-display: "Yatra One", "Mukta", serif;
+    --t-font-text: "Mukta", sans-serif;
+    --t-font-accent: "Tiro Devanagari Marathi", serif;
+
+    font-family: var(--t-font-text);
+    color: var(--t-ink);
+    background-color: var(--t-night);
+  }
+
+  :root .theme-temple h1,
+  :root .theme-temple h2,
+  :root .theme-temple h3,
+  :root .theme-temple h4,
+  :root .theme-temple h5,
+  :root .theme-temple h6 {
+    font-family: var(--t-font-display);
+    color: inherit;
+  }
 }
 
 @layer utilities {
   .tabular-nums {
     font-variant-numeric: tabular-nums;
   }
+
+  .font-temple-display {
+    font-family: var(--t-font-display);
+  }
+
+  .font-temple-text {
+    font-family: var(--t-font-text);
+  }
+
+  .font-temple-accent {
+    font-family: var(--t-font-accent);
+  }
+
+  /* Pure CSS parchment paper texture (layered warm gradients + subtle SVG noise data URI) */
+  .temple-parchment {
+    background-color: var(--t-parchment);
+    color: var(--t-ink);
+    background-image:
+      url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180' viewBox='0 0 180 180'%3E%3Cfilter id='p'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.8' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='180' height='180' filter='url(%23p)' opacity='0.055'/%3E%3C/svg%3E"),
+      radial-gradient(ellipse at 18% 12%, rgba(232, 163, 23, 0.14), transparent 55%),
+      radial-gradient(ellipse at 85% 82%, rgba(184, 134, 46, 0.16), transparent 60%),
+      linear-gradient(180deg, rgba(255, 250, 240, 0.55) 0%, rgba(243, 230, 204, 0.25) 55%, rgba(226, 198, 152, 0.35) 100%);
+  }
+
+  /* Gold-foil metallic text gradient (vertical padding keeps Devanagari matras unclipped) */
+  .temple-gold-foil {
+    display: inline-block;
+    padding-block: 0.08em;
+    margin-block: -0.08em;
+    background-image: linear-gradient(
+      135deg,
+      #F7DF94 0%,
+      #E8A317 28%,
+      #FFF1B8 48%,
+      #B8862E 72%,
+      #E8A317 100%
+    );
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+  }
+
+  /* Warli / rangoli-inspired repeating border pattern (inline SVG data URI) */
+  .temple-rangoli-border {
+    height: 12px;
+    width: 100%;
+    background-repeat: repeat-x;
+    background-position: center;
+    background-size: 36px 12px;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='36' height='12' viewBox='0 0 36 12' fill='none'%3E%3Cpath d='M0 6L6 1L12 6L6 11Z' stroke='%23E8A317' stroke-width='1.1' fill='%239E1B2E' fill-opacity='0.75'/%3E%3Ccircle cx='6' cy='6' r='1.2' fill='%23F3E6CC'/%3E%3Cpath d='M12 6H24' stroke='%23B8862E' stroke-width='1' stroke-dasharray='2 2'/%3E%3Cpath d='M18 2L22 6L18 10L14 6Z' fill='%23E8A317' fill-opacity='0.85'/%3E%3Cpath d='M24 6L30 1L36 6L30 11Z' stroke='%23E8A317' stroke-width='1.1' fill='%239E1B2E' fill-opacity='0.75'/%3E%3Ccircle cx='30' cy='6' r='1.2' fill='%23F3E6CC'/%3E%3C/svg%3E");
+  }
+
+  /* Gentle swaying animation for hanging temple toran */
+  .temple-toran-sway {
+    transform-origin: 50% 0%;
+    animation: templeToranSway 4.8s ease-in-out infinite;
+  }
+
+  /* Warm flickering flame for arch brass diyas */
+  .temple-diya-flicker {
+    transform-origin: 50% 90%;
+    animation: templeDiyaFlicker 1.9s ease-in-out infinite;
+  }
+
+  /* Faint floating marigold embers in hero background */
+  .temple-ember {
+    animation: templeEmberFloat var(--ember-dur, 11s) linear var(--ember-delay, 0s) infinite;
+    will-change: transform, opacity;
+  }
+
+  .temple-diya-ring {
+    animation: templeDiyaRing 6s linear forwards;
+  }
+
+  /* Huge faint mandala slow rotation */
+  .temple-mandala-spin {
+    animation: templeMandalaSpin 120s linear infinite;
+  }
+
+  /* Slow flowing wave lines along hero base */
+  .temple-wave-flow {
+    animation: templeWaveFlow 12s ease-in-out infinite alternate;
+  }
+
+  /* Gold shimmer sweep on button hover */
+  .temple-btn-shimmer {
+    position: relative;
+    overflow: hidden;
+  }
+
+  .temple-btn-shimmer::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    transform: translateX(-120%) skewX(-18deg);
+    background: linear-gradient(
+      90deg,
+      transparent 0%,
+      rgba(255, 247, 234, 0.35) 50%,
+      transparent 100%
+    );
+    transition: transform 0.85s cubic-bezier(0.22, 1, 0.36, 1);
+    pointer-events: none;
+  }
+
+  .temple-btn-shimmer:hover::after {
+    transform: translateX(120%) skewX(-18deg);
+  }
+
+  /* Desktop lamp-light pointer rangoli reveal */
+  .temple-lamplight-layer {
+    background-repeat: repeat;
+    background-size: 96px 96px;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='96' height='96' viewBox='0 0 96 96' fill='none'%3E%3Ccircle cx='48' cy='48' r='26' stroke='%23E9AE45' stroke-width='0.8' stroke-opacity='0.5'/%3E%3Cpath d='M48 12L58 38L84 48L58 58L48 84L38 58L12 48L38 38Z' stroke='%23E8A317' stroke-width='0.9' stroke-opacity='0.55'/%3E%3Ccircle cx='48' cy='48' r='5' stroke='%23FFF7EA' stroke-width='0.8' stroke-opacity='0.45'/%3E%3Ccircle cx='0' cy='0' r='10' stroke='%23B8862E' stroke-width='0.7' stroke-opacity='0.4'/%3E%3Ccircle cx='96' cy='0' r='10' stroke='%23B8862E' stroke-width='0.7' stroke-opacity='0.4'/%3E%3Ccircle cx='0' cy='96' r='10' stroke='%23B8862E' stroke-width='0.7' stroke-opacity='0.4'/%3E%3Ccircle cx='96' cy='96' r='10' stroke='%23B8862E' stroke-width='0.7' stroke-opacity='0.4'/%3E%3C/svg%3E");
+    -webkit-mask-image: radial-gradient(
+      230px circle at var(--lx, -400px) var(--ly, -400px),
+      black 0%,
+      rgba(0, 0, 0, 0.45) 42%,
+      transparent 74%
+    );
+    mask-image: radial-gradient(
+      230px circle at var(--lx, -400px) var(--ly, -400px),
+      black 0%,
+      rgba(0, 0, 0, 0.45) 42%,
+      transparent 74%
+    );
+  }
+}
+
+@keyframes templeMandalaSpin {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes templeWaveFlow {
+  0% {
+    transform: translateX(-18px);
+  }
+  100% {
+    transform: translateX(18px);
+  }
+}
+
+@keyframes templeDiyaRing {
+  from {
+    stroke-dashoffset: 63;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+@keyframes templeToranSway {
+  0%, 100% {
+    transform: rotate(-1.1deg);
+  }
+  50% {
+    transform: rotate(1.1deg);
+  }
+}
+
+@keyframes templeDiyaFlicker {
+  0%, 100% {
+    transform: scaleY(1) scaleX(1) rotate(-1deg);
+    opacity: 0.94;
+  }
+  35% {
+    transform: scaleY(1.09) scaleX(0.95) rotate(1.5deg);
+    opacity: 1;
+  }
+  70% {
+    transform: scaleY(0.95) scaleX(1.04) rotate(-0.5deg);
+    opacity: 0.88;
+  }
+}
+
+@keyframes templeEmberFloat {
+  0% {
+    transform: translate3d(0, 12px, 0) scale(0.75);
+    opacity: 0;
+  }
+  15% {
+    opacity: var(--ember-opacity, 0.35);
+  }
+  80% {
+    opacity: var(--ember-opacity, 0.3);
+  }
+  100% {
+    transform: translate3d(var(--ember-drift, 14px), -220px, 0) scale(1.1);
+    opacity: 0;
+  }
+}
+
+/* Marathi typography (unlayered so it overrides Tailwind @layer utilities like .font-temple-display, tracking-*, leading-*) */
+html[lang="mr"] .theme-temple {
+  --t-font-display: "Tiro Devanagari Marathi", "Mukta", serif;
+  --t-font-text: "Mukta", "Tiro Devanagari Marathi", sans-serif;
+  font-family: "Mukta", "Tiro Devanagari Marathi", sans-serif;
+  font-synthesis: none;
+  line-height: 1.65;
+}
+
+html[lang="mr"] .theme-temple,
+html[lang="mr"] .theme-temple * {
+  letter-spacing: normal !important;
+  text-transform: none !important;
+}
+
+html[lang="mr"] .theme-temple h1,
+html[lang="mr"] .theme-temple h2,
+html[lang="mr"] .theme-temple h3,
+html[lang="mr"] .theme-temple h4,
+html[lang="mr"] .theme-temple h5,
+html[lang="mr"] .theme-temple h6,
+html[lang="mr"] .theme-temple .font-temple-display {
+  font-family: "Tiro Devanagari Marathi", "Mukta", serif;
+  font-weight: 400;
+  font-synthesis: none;
+  line-height: 1.45;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .theme-temple *,
+  .theme-temple *::before,
+  .theme-temple *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+html.ks-tab-hidden .theme-temple *,
+html.ks-tab-hidden .theme-temple *::before,
+html.ks-tab-hidden .theme-temple *::after {
+  animation-play-state: paused !important;
 }

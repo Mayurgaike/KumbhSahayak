@@ -1,11 +1,13 @@
 import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import api from '../../lib/api';
+import useT from '../../i18n/useT';
 import { Button } from '../../components/ui/Button';
 import DigitalIdCard from '../../components/family/DigitalIdCard';
 import { PlusCircle, Loader2, MapPin, ShieldAlert } from 'lucide-react';
 
 export default function VisitorDashboard() {
+  const t = useT();
   const [members, setMembers] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
@@ -40,13 +42,13 @@ export default function VisitorDashboard() {
           <div>
             <h2 className="font-bold text-status-sos flex items-center gap-2 text-sm sm:text-base">
               <ShieldAlert className="w-5 h-5" />
-              EMERGENCY ASSISTANCE
+              {t('visitorDash.sosTitle')}
             </h2>
-            <p className="text-sm text-text-muted mt-1">Need immediate medical or security help?</p>
+            <p className="text-sm text-text-muted mt-1">{t('visitorDash.sosDesc')}</p>
           </div>
           <Link to="/visitor/sos" className="shrink-0">
             <Button className="bg-status-sos hover:bg-red-700 text-white font-bold tracking-widest uppercase text-xs h-12 px-6">
-              Trigger SOS
+              {t('visitorDash.sosBtn')}
             </Button>
           </Link>
         </div>
@@ -55,13 +57,13 @@ export default function VisitorDashboard() {
           <div>
             <h2 className="font-bold text-emerald-700 flex items-center gap-2 text-sm sm:text-base">
               <MapPin className="w-5 h-5" />
-              LIVE CROWD MAP
+              {t('visitorDash.mapTitle')}
             </h2>
-            <p className="text-sm text-text-muted mt-1">Check crowd density and navigate to facilities.</p>
+            <p className="text-sm text-text-muted mt-1">{t('visitorDash.mapDesc')}</p>
           </div>
           <Link to="/navigation" className="shrink-0">
             <Button className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold tracking-widest uppercase text-xs h-12 px-6">
-              Open Map
+              {t('visitorDash.mapBtn')}
             </Button>
           </Link>
         </div>
@@ -70,13 +72,15 @@ export default function VisitorDashboard() {
       {/* Family Members Header */}
       <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 border-b border-border-color pb-4">
         <div>
-          <h1 className="text-2xl sm:text-3xl font-serif text-brand-maroon tracking-tight">Family Members</h1>
-          <p className="text-sm text-text-muted mt-1">Manage digital IDs for your group.</p>
+          <h1 className="text-2xl sm:text-3xl font-serif text-brand-maroon tracking-tight">
+            {t('visitorDash.heading')}
+          </h1>
+          <p className="text-sm text-text-muted mt-1">{t('visitorDash.sub')}</p>
         </div>
         <Link to="/visitor/add-member">
           <Button className="w-full sm:w-auto gap-2">
             <PlusCircle className="w-4 h-4" />
-            Add Member
+            {t('visitorDash.addMember')}
           </Button>
         </Link>
       </div>
@@ -89,12 +93,14 @@ export default function VisitorDashboard() {
 
       {members.length === 0 && !error ? (
         <div className="text-center py-12 px-4 bg-bg-panel border border-dashed border-border-color rounded-lg max-w-lg mx-auto">
-          <h3 className="text-lg font-serif text-brand-maroon mb-2">No members registered</h3>
+          <h3 className="text-lg font-serif text-brand-maroon mb-2">
+            {t('visitorDash.emptyTitle')}
+          </h3>
           <p className="text-sm text-text-muted mb-6">
-            Register your family members to generate their digital safety QR codes.
+            {t('visitorDash.emptyDesc')}
           </p>
           <Link to="/visitor/add-member">
-            <Button variant="secondary">Register First Member</Button>
+            <Button variant="secondary">{t('visitorDash.registerFirst')}</Button>
           </Link>
         </div>
       ) : (
@@ -105,7 +111,7 @@ export default function VisitorDashboard() {
               <div className="mt-2 text-center">
                 <Link to={`/visitor/raise-case/${member._id}`}>
                   <Button variant="outline" size="sm" className="w-full bg-white border-status-sos text-status-sos hover:bg-status-sos hover:text-white transition-colors uppercase tracking-widest font-bold text-[10px]">
-                    Report Missing
+                    {t('visitorDash.reportMissing')}
                   </Button>
                 </Link>
               </div>

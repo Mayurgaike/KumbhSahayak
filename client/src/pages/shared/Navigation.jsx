@@ -1,6 +1,8 @@
 import React, { useEffect, useState, useMemo } from 'react';
 import { MapContainer, TileLayer, Polygon, Marker, Popup, Tooltip, useMap } from 'react-leaflet';
 import L from 'leaflet';
+import 'leaflet/dist/leaflet.css';
+import 'leaflet-routing-machine/dist/leaflet-routing-machine.css';
 import api from '../../lib/api';
 import { socket } from '../../lib/socket';
 import { Loader2, Navigation as NavIcon, MapPin, X, Info } from 'lucide-react';

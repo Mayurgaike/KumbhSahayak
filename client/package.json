@@ -10,12 +10,19 @@
     "preview": "vite preview"
   },
   "dependencies": {
+    "@fontsource/mukta": "^5.3.1",
+    "@fontsource/tiro-devanagari-marathi": "^5.3.1",
+    "@fontsource/yatra-one": "^5.3.1",
+    "@gsap/react": "^2.1.2",
+    "@react-three/fiber": "^9.8.2",
     "axios": "^1.20.0",
     "clsx": "^2.1.1",
+    "gsap": "^3.15.1",
     "html5-qrcode": "^2.3.8",
     "leaflet": "^1.9.4",
     "leaflet-routing-machine": "^3.2.12",
     "lucide-react": "^1.47.0",
+    "motion": "^15.0.2",
     "qrcode.react": "^4.2.0",
     "react": "^19.2.8",
     "react-dom": "^19.2.8",
@@ -23,6 +30,8 @@
     "react-router-dom": "^7.18.4",
     "socket.io-client": "^4.8.3",
     "tailwind-merge": "^3.7.0",
+    "three": "^0.187.0",
+    "tw-animate-css": "^1.4.0",
     "zustand": "^5.0.15"
   },
   "devDependencies": {
@@ -31,6 +40,7 @@
     "@types/react-dom": "^19.2.7",
     "@vitejs/plugin-react": "^6.1.1",
     "oxlint": "^1.81.0",
+    "sharp": "^0.35.6",
     "tailwindcss": "^4.3.3",
     "vite": "^8.3.0"
   }

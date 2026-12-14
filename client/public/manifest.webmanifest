@@ -1,0 +1,26 @@
+{
+  "name": "KumbhSahayak",
+  "short_name": "KumbhSahayak",
+  "description": "Official pilgrim safety, family QR bands, live ghat crowd status, and volunteer coordination companion for Nashik Simhastha 2027-28.",
+  "start_url": "/",
+  "display": "standalone",
+  "theme_color": "#5C0F1B",
+  "background_color": "#FFF7EA",
+  "icons": [
+    {
+      "src": "/favicon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml"
+    },
+    {
+      "src": "/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png"
+    },
+    {
+      "src": "/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    }
+  ]
+}
